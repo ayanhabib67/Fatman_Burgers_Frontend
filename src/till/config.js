@@ -219,8 +219,15 @@ RECIPES: {
   /* ---- Menu (offline fallback only) ----
      Live till loads menu from Mongo via GET /api/v1/menu?outlet=fatman.
      This list is used only if the API is unreachable. Edit DB (seed-menu / upsert) for real prices.
-     c = category, n = name, p = selling price, k = making cost, i = photo key. */
+     c = category, n = name, p = selling price, k = making cost, i = photo key.
+     parts = what one deal holds (c, n, q); alt = what that part may be swapped for at the same price. */
   MENU: [
+    {c:'Deals', n:'Chicken Strips Deal', p:1249, k:600, i:'deal-strips', parts: [
+      {c:'Chicken', n:'Chicken Strips, 4 pcs + fries', q:1}, {c:'Drinks', n:'Soft Drink', q:2}]},
+    {c:'Deals', n:'Meal Deal', p:2999, k:1378, i:'deal-meal', parts: [
+      {c:'Burgers', n:'Oklahoma Smash Single', q:2},
+      {c:'Fries', n:'Salted Fries', q:1, alt:['Masala Fries', 'Peri Peri Fries']},
+      {c:'Drinks', n:'Soft Drink', q:2}]},
     {c:'Burgers', n:'OG Smash Single', p:1250, k:529, i:'og-single'},
     {c:'Burgers', n:'OG Smash Double', p:1649, k:829, i:'og-double'},
     {c:'Burgers', n:'Oklahoma Smash Single', p:1190, k:529, i:'ok-single'},

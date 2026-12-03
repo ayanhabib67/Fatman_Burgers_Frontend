@@ -28,7 +28,7 @@ function applyOrderTax(o) {
   o.total = t.total;
 }
 /* MENU starts from config as offline fallback; loadMenuFromServer() replaces it from Mongo. */
-var MENU = (CFG.MENU || []).map(function (m) { return { c: m.c, n: m.n, p: m.p, k: m.k, i: m.i || '' }; });
+var MENU = (CFG.MENU || []).map(function (m) { var x = { c: m.c, n: m.n, p: m.p, k: m.k, i: m.i || '' }; if (Array.isArray(m.parts) && m.parts.length) x.parts = cleanDefParts(m.parts); return x; });
 var menuFromDb = false;
 /* Outlets (10 Oct 2026): one database, more than one shop. The till names its shop on sign-in and
    keeps its own books on the device, so a phone can hold both tills without mixing them up. */
@@ -79,6 +79,7 @@ function renderKitchen() {
       '<div class="kds-meta">' + (o.remake ? '<b class="badge Unpaid">REMAKE of #' + pad(o.remake.no) + ', ' + esc(o.remake.why) + '</b> · ' : '') + (o.adj ? '<b class="badge Unpaid">CHANGE to #' + pad(o.adj.no) + ', ' + esc(o.adj.why) + '</b> · ' : '') + (o.edits && nowMs() - o.edits[o.edits.length - 1].at < 15 * 60000 ? '<b class="badge Unpaid">CHANGED ' + esc(o.edits[o.edits.length - 1].d) + '</b> · ' : '') + (o.svc ? '<b>' + esc(o.svc) + '</b> · ' : '') + esc(shortTime(o)) + (o.channel !== 'Counter' ? ' · ' + esc(channelLabel(o.channel)) : '') + (o.customer && o.customer !== 'Walk-in' ? ' · ' + esc(o.customer) : '') + (o.waiter ? ' · ' + esc(o.waiter) : '') + '</div></div>' +
       '<div class="kds-body"><ul class="kds-items">' + o.items.map(function (it) {
         return '<li><span class="kds-q">' + it.q + '×</span><span class="kds-n">' + (isCancel(it) ? '<span class="kds-cancel">CANCEL</span> ' : '') + esc(label(it)) +
+          partsList(it).map(function (t) { return '<span class="kds-part">' + esc(t) + '</span>'; }).join('') +
           (hasMods(it) ? '<span class="kds-note">' + esc(it.mods.map(function (m) { return '+ ' + m.n; }).join(', ')) + '</span>' : '') +
           (it.note ? '<span class="kds-note">' + esc(it.note) + '</span>' : '') + '</span></li>';
       }).join('') + '</ul>' +
@@ -266,7 +267,7 @@ function label(it) {
   return it.n;
 }
 function itemsText(o) {
-  return o.items.map(function (it) { return (isCancel(it) ? 'Cancel ' : '') + label(it) + modsText(it) + (it.q > 1 ? ' ×' + it.q : '') + (it.note ? ' (' + it.note + ')' : ''); }).join(', ');
+  return o.items.map(function (it) { return (isCancel(it) ? 'Cancel ' : '') + label(it) + modsText(it) + (it.q > 1 ? ' ×' + it.q : '') + (hasParts(it) ? ' [' + partsText(it) + ']' : '') + (it.note ? ' (' + it.note + ')' : ''); }).join(', ');
 }
 function itemCount(o) { var c = 0; o.items.forEach(function (it) { c += it.q; }); return c; }
 
@@ -321,6 +322,12 @@ function cleanOrder(o) {
     if (Array.isArray(it.mods) && it.mods.length) {
       r.mods = it.mods.slice(0, 8).filter(function (m) { return m && typeof m === 'object' && txt(m.n, 40); }).map(function (m) { return { n: txt(m.n, 40), p: num(m.p), k: num(m.k) }; });
       if (r.mods.length) { r.bp = num(it.bp); r.bk = num(it.bk); } else delete r.mods;
+    }
+    if (Array.isArray(it.parts) && it.parts.length) {   /* a menu deal: what one of it holds */
+      r.parts = it.parts.slice(0, 8).filter(function (p) { return p && typeof p === 'object' && txt(p.n, 80); }).map(function (p) {
+        return { c: txt(p.c, 40), n: txt(p.n, 80), q: Math.max(1, Math.floor(num(p.q)) || 1) };
+      });
+      if (!r.parts.length) delete r.parts;
     }
     return r;
   });
@@ -714,7 +721,7 @@ function applyDbMenu(items) {
   if (!items || !items.length) return false;
   var keep = MENU.filter(function (m) { return m.custom || m.shelf; });
   MENU = items.map(function (m) {
-    return {
+    var x = {
       c: m.c || m.category || 'Food',
       n: m.n || m.name || '',
       p: Number(m.p != null ? m.p : m.price) || 0,
@@ -722,6 +729,9 @@ function applyDbMenu(items) {
       i: m.i || m.imageKey || '',
       id: m.id || ''
     };
+    var parts = cleanDefParts(m.parts);
+    if (parts.length) x.parts = parts;
+    return x;
   }).filter(function (m) { return m.n; });
   keep.forEach(function (m) { MENU.push(m); });
   menuFromDb = true;
@@ -1035,7 +1045,9 @@ function renderCats() {
 /* ---- 86 list (11 Oct 2026): 'outs' records mark a menu item out for one trading day ---- */
 function outKey(m) { return m.c + '|' + m.n; }
 function outsToday() { var iso = isoNow(); return more.outs.filter(function (x) { return !x.deleted && x.iso === iso; }); }
-function isOut(m) { var k = outKey(m), L = outsToday(); for (var i = 0; i < L.length; i++) if (L[i].key === k) return true; return false; }
+function outOwn(m) { var k = outKey(m), L = outsToday(); for (var i = 0; i < L.length; i++) if (L[i].key === k) return true; return false; }
+/* a deal is out when it is marked out itself, or when one of its parts has run out with nothing to swap it for */
+function isOut(m) { return outOwn(m) || (hasParts(m) && m.parts.some(partGone)); }
 function setOut(m, on) {
   var k = outKey(m), iso = isoNow(), cur = null;
   more.outs.forEach(function (x) { if (x.key === k && x.iso === iso && !x.deleted) cur = x; });
@@ -1048,7 +1060,7 @@ function askOuts() {
   openModal('<h2 id="modalTitle">Out of stock today</h2><p class="deal-note">Tap what has run out. It greys out on every till now and comes back tomorrow on its own.</p>' +
     cats.map(function (c) {
       return '<p class="deal-tier"><b>' + esc(c) + '</b></p><div class="chips tight outs-pick">' + byCat[c].map(function (m) {
-        return '<button type="button" data-chip="' + esc(outKey(m)) + '"' + (isOut(m) ? ' class="on"' : '') + '>' + esc(m.n) + '</button>';
+        return '<button type="button" data-chip="' + esc(outKey(m)) + '"' + (outOwn(m) ? ' class="on"' : '') + '>' + esc(m.n) + '</button>';
       }).join('') + '</div>';
     }).join('') +
     '<div class="modal-actions"><button type="button" class="btn secondary" data-act="close-modal">Cancel</button>' +
@@ -1065,8 +1077,9 @@ function renderOuts() {
   ['outsNoteB', 'outsNoteO'].forEach(function (id) { if ($(id)) $(id).textContent = text; });
 }
 function cartQty(m) {
-  for (var i = 0; i < cart.length; i++) if (cart[i].n === m.n && cart[i].c === m.c) return cart[i].q;
-  return 0;
+  var n = 0;   /* every line of it: a noted line, or a deal with other fries, is a line of its own */
+  for (var i = 0; i < cart.length; i++) if (cart[i].n === m.n && cart[i].c === m.c) n += cart[i].q;
+  return n;
 }
 function renderTiles() {
   var q = ui.q.trim().toLowerCase(), h = '', shown = 0;
@@ -1097,10 +1110,10 @@ function updateBadges() {
 /* ====== SELL: ORDER ====== */
 function addToCart(i, tile) {
   var m = MENU[i]; if (!m) return;
-  if (isOut(m)) { toast(m.n + ' is out today'); return; }
-  var kk = (!matchaLocal && m.kPrem) ? m.kPrem : m.k, found = null;
-  cart.forEach(function (c) { if (c.n === m.n && c.c === m.c && !c.note && !hasMods(c) && !c.free) found = c; });   /* a noted or added-to line is its own line */
-  if (found) found.q++; else cart.push(m.v ? { n: m.n, c: m.c, p: m.p, k: kk, q: 1, v: m.v, vi: m.vi } : { n: m.n, c: m.c, p: m.p, k: kk, q: 1 });
+  if (isOut(m)) { toast(outOwn(m) ? m.n + ' is out today' : m.n + ': something in it is out today'); return; }
+  var line = newLine(m), sig = partsSig(line), found = null;
+  cart.forEach(function (c) { if (c.n === m.n && c.c === m.c && !c.note && !hasMods(c) && !c.free && partsSig(c) === sig) found = c; });   /* a noted, added-to or swapped line is its own line */
+  if (found) found.q++; else cart.push(line);
   renderCart(true);
   bump(tile, 'bump'); bump($('cartBar'), 'bump');
 }
@@ -1118,9 +1131,10 @@ function renderCart(tick) {
   cart.forEach(function (c, i) {
     h += '<div class="line"><span class="line-sn num" aria-hidden="true">' + (i + 1) + '</span><div class="line-info"><div class="line-name">' + esc(label(c)) + (c.cameraCheck ? ' <button type="button" class="btn sm secondary" data-act="basket-check" data-i="' + i + '">check</button>' : '') + '</div>' +
       (c.q > 1 ? '<div class="line-each">' + c.q + ' at ' + n0(c.p) + '</div>' : '') +
+      (hasParts(c) ? '<div class="line-parts">' + esc(partsText(c)) + '</div>' : '') +
       (hasMods(c) ? c.mods.map(function (m) { return '<div class="line-mod">+ ' + esc(m.n) + ' <span>' + n0(m.p) + '</span></div>'; }).join('') : '') +
       (c.note ? '<div class="line-note">' + esc(c.note) + '</div>' : '') +
-      '<button type="button" class="line-note-btn" data-act="line-note" data-i="' + i + '">' + (c.note || hasMods(c) ? 'Change' : addonsFor(c).length ? 'Add-ons or a note' : 'Add a note') + '</button></div>' +
+      '<button type="button" class="line-note-btn" data-act="line-note" data-i="' + i + '">' + (c.note || hasMods(c) ? 'Change' : choiceParts(c).length ? choiceParts(c).map(function (p) { return p.c; }).join(', ') + ' or a note' : addonsFor(c).length ? 'Add-ons or a note' : 'Add a note') + '</button></div>' +
       '<div class="stepper"><button type="button" data-act="dec" data-i="' + i + '" aria-label="One less ' + esc(label(c)) + '">\u2212</button>' +
       '<b>' + c.q + '</b><button type="button" data-act="inc" data-i="' + i + '" aria-label="One more ' + esc(label(c)) + '">+</button></div>' +
       '<div class="line-total">' + n0(c.p * c.q) + '</div></div>';
@@ -1163,6 +1177,60 @@ function setDiscount(v) {
   b.classList.toggle('active', ui.disc > 0);
   renderCart();
 }
+/* ---- Menu deals (3 Dec 2026): a menu item with parts, e.g. Meal Deal = 2 Oklahoma Smash Single + 1 fries + 2 soft drinks.
+   It sells at its own price. The line carries what is inside, so the kitchen, the receipt and stock see the real items;
+   its cost is the parts' cost. A part with alt can be swapped on the line (Masala Fries for Salted) at the same deal price.
+   Not the bank card deals (o.deal, BANK_DEALS above): those are a discount on the whole order. ---- */
+function cleanDefParts(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 8).filter(function (p) { return p && typeof p === 'object' && txt(p.n, 80) && txt(p.c, 40); }).map(function (p) {
+    var r = { c: txt(p.c, 40), n: txt(p.n, 80), q: Math.max(1, Math.floor(num(p.q)) || 1) };
+    if (Array.isArray(p.alt)) { r.alt = p.alt.map(function (a) { return txt(a, 80); }).filter(Boolean).slice(0, 8); if (!r.alt.length) delete r.alt; }
+    return r;
+  });
+}
+function hasParts(c) { return !!(c && c.parts && c.parts.length); }
+function menuItem(c, n) { for (var i = 0; i < MENU.length; i++) if (MENU[i].c === c && MENU[i].n === n) return MENU[i]; return null; }
+function dealDef(c) { var m = c && menuItem(c.c, c.n); return m && hasParts(m) ? m : null; }
+function partsSig(it) { return hasParts(it) ? it.parts.map(function (p) { return p.q + '*' + p.n; }).join('+') : ''; }
+function partChoices(p) { return [p.n].concat(p.alt || []); }
+function partGone(p) { return partChoices(p).every(function (n) { var mi = menuItem(p.c, n); return !!mi && outOwn(mi); }); }
+function choiceParts(c) { var d = dealDef(c); return d ? d.parts.filter(function (p) { return p.alt && p.alt.length; }) : []; }
+function partsCost(parts, fallback) {
+  var k = 0;
+  for (var i = 0; i < parts.length; i++) { var mi = menuItem(parts[i].c, parts[i].n); if (!mi) return fallback; k += num(mi.k) * parts[i].q; }
+  return k;
+}
+/* a fresh order line for a menu item; a deal gets its parts, each the first choice not out today */
+function newLine(m) {
+  var kk = (!matchaLocal && m.kPrem) ? m.kPrem : m.k;
+  var line = m.v ? { n: m.n, c: m.c, p: m.p, k: kk, q: 1, v: m.v, vi: m.vi } : { n: m.n, c: m.c, p: m.p, k: kk, q: 1 };
+  if (hasParts(m)) {
+    line.parts = m.parts.map(function (p) {
+      var ch = partChoices(p), pickN = p.n;
+      for (var j = 0; j < ch.length; j++) { var mi = menuItem(p.c, ch[j]); if (!mi || !outOwn(mi)) { pickN = ch[j]; break; } }
+      return { c: p.c, n: pickN, q: p.q };
+    });
+    line.k = partsCost(line.parts, kk);
+  }
+  return line;
+}
+/* what a line holds, all of its deals together: ["4× Oklahoma Smash Single", "2× Salted Fries", "4× Soft Drink"] */
+function partsList(it) { return hasParts(it) ? it.parts.map(function (p) { var q = p.q * (it.q || 1); return (q > 1 ? q + '× ' : '') + p.n; }) : []; }
+function partsText(it) { return partsList(it).join(', '); }
+function setLineParts(i, picks) {
+  var c = cart[i], d = dealDef(c); if (!c || !d || !hasParts(c)) return;
+  c.parts = c.parts.map(function (p, j) {
+    var dp = d.parts[j];
+    if (!dp || dp.c !== p.c || picks[j] == null || partChoices(dp).indexOf(picks[j]) < 0) return p;
+    return { c: p.c, n: picks[j], q: p.q };
+  });
+  c.k = partsCost(c.parts, c.k);
+}
+function partsFromModal() {
+  var picks = {};
+  [].forEach.call(document.querySelectorAll('.combo-pick'), function (g) { var b = g.querySelector('button.on'); if (b) picks[+g.getAttribute('data-part')] = b.getAttribute('data-chip'); });
+  return picks;
+}
 /* ---- Priced add-ons on a line (11 Oct 2026): the menu's own add-on items, offered on the categories in CFG.ADDON_FOR ---- */
 function hasMods(c) { return !!(c.mods && c.mods.length); }
 function addonsFor(c) {
@@ -1189,7 +1257,18 @@ function setLineNote(i, text) {
 function openLineNote(i) {
   var c = cart[i]; if (!c) return;
   var have = (c.note || '').split(', ').filter(Boolean), adds = addonsFor(c), on = (c.mods || []).map(function (m) { return m.n; });
-  openModal('<h2 id="modalTitle">' + (adds.length ? 'Add-ons and note' : 'Note for the kitchen') + '</h2><p class="deal-tier"><b>' + esc(label(c)) + '</b>' + (c.q > 1 ? ', all ' + c.q : '') + '</p>' +
+  var d = dealDef(c), picks = '';
+  if (d && hasParts(c)) d.parts.forEach(function (dp, j) {
+    if (!dp.alt || !dp.alt.length) return;
+    var cur = c.parts[j] ? c.parts[j].n : dp.n;
+    picks += '<p class="deal-tier"><b>' + esc(dp.c) + '</b>, same deal price</p><div class="chips tight combo-pick" data-part="' + j + '">' + partChoices(dp).map(function (n) {
+      var mi = menuItem(dp.c, n), gone = !!mi && outOwn(mi);
+      return '<button type="button" data-chip="' + esc(n) + '"' + (gone && n !== cur ? ' disabled' : n === cur ? ' class="on"' : '') + '>' + esc(n) + (gone ? ' <small>out today</small>' : '') + '</button>';
+    }).join('') + '</div>';
+  });
+  openModal('<h2 id="modalTitle">' + (adds.length ? 'Add-ons and note' : picks ? 'Choices and note' : 'Note for the kitchen') + '</h2><p class="deal-tier"><b>' + esc(label(c)) + '</b>' + (c.q > 1 ? ', all ' + c.q : '') + '</p>' +
+    (hasParts(c) ? '<p class="deal-note">Each one holds ' + esc(partsText({ parts: c.parts, q: 1 })) + '.</p>' : '') +
+    (picks ? picks + (adds.length ? '' : '<p class="deal-tier"><b>Note</b>, free</p>') : '') +
     (adds.length ? '<p class="deal-tier"><b>Add-ons</b>, priced</p><div class="chips tight addons" id="addonChips">' + adds.map(function (m) {
       var gone = isOut(m);
       return '<button type="button" data-chip="' + esc(m.n) + '"' + (gone ? ' disabled' : on.indexOf(m.n) >= 0 ? ' class="on"' : '') + '>' + esc(m.n) + ' <small>' + (gone ? 'out today' : '+' + n0(m.p)) + '</small></button>';
@@ -1200,7 +1279,7 @@ function openLineNote(i) {
     '<label for="noteText">Or type it</label>' +
     '<div class="split"><input type="text" id="noteText" maxlength="80" placeholder="e.g. no onions, sauce on the side" value="' + esc(have.filter(function (n) { return NOTE_CHIPS.indexOf(n) < 0; }).join(', ')) + '">' +
     '<button type="button" class="btn primary" data-act="apply-note" data-i="' + i + '">Apply</button></div>' +
-    '<p class="deal-note">' + (adds.length ? 'Add-ons go on the price and the receipt; the note is free. Both print on the kitchen slip. ' : 'The note prints on the kitchen slip and shows on the kitchen screen. ') + 'Add the item again for a plain one.</p>' +
+    '<p class="deal-note">' + (adds.length ? 'Add-ons go on the price and the receipt; the note is free. Both print on the kitchen slip. ' : picks ? 'The choice and the note print on the kitchen slip and show on the kitchen screen. ' : 'The note prints on the kitchen slip and shows on the kitchen screen. ') + 'Add the item again for a plain one.</p>' +
     '<button type="button" class="btn quiet" data-act="clear-note" data-i="' + i + '">' + (adds.length ? 'Plain, no add-ons or note' : 'No note') + '</button>');
 }
 function noteFromModal() {
@@ -2412,15 +2491,17 @@ function stockState() {
     var ms = orderMs(o);
     o.items.forEach(function (line) {
       if (isCancel(line)) return;   /* a cancelled line on an adjustment: the original order already drew the stock */
-      var rs = [recipeOf(line.c, line.n)];
-      if (hasMods(line)) line.mods.forEach(function (m) { rs.push(recipeOf(CFG.ADDON_CAT || 'Add-ons', m.n)); });
-      rs.forEach(function (r) {
+      var rs = [[recipeOf(line.c, line.n), 1]];   /* [recipe, how many per line unit] */
+      if (hasParts(line)) line.parts.forEach(function (p) { rs.push([recipeOf(p.c, p.n), p.q]); });   /* a deal draws what is in it */
+      if (hasMods(line)) line.mods.forEach(function (m) { rs.push([recipeOf(CFG.ADDON_CAT || 'Add-ons', m.n), 1]); });
+      rs.forEach(function (x) {
+        var r = x[0], per = x[1] * line.q;
         if (!r) return;
         (r.lines || []).forEach(function (l) {
           var b = by[num(l.s)];
           if (!b) return;
-          if (ms > b.since) b.used += num(l.q) * line.q;
-          if (o.iso >= weekAgo) b.week += num(l.q) * line.q;
+          if (ms > b.since) b.used += num(l.q) * per;
+          if (o.iso >= weekAgo) b.week += num(l.q) * per;
         });
       });
     });
@@ -2475,6 +2556,12 @@ function renderStock() {
     if (m.custom) continue;
     menu++;
     var r = recipeOf(m.c, m.n), key = esc(m.c + '|' + m.n);
+    if (!r && hasParts(m)) {   /* a deal needs no recipe of its own: its parts' recipes move the stock */
+      have++;
+      h += '<div class="row"><div class="row-main"><h3>' + esc(label(m)) + ' <span class="badge Cash">deal</span></h3><p>Stock moves through what is in it: ' + esc(partsText({ parts: m.parts, q: 1 })) + '.</p></div>' +
+        '<div class="row-side"><span class="row-amt">' + n0(partsCost(m.parts, m.k)) + '<small>sells for ' + n0(m.p) + '</small></span></div></div>';
+      continue;
+    }
     if (!r) {
       h += '<div class="row"><div class="row-main"><h3>' + esc(label(m)) + ' <span class="badge Unpaid">no recipe yet</span></h3><p>Sales of this ' + esc(BRAND.thing) + ' do not move stock until it has one. The till uses ' + n0(m.k) + ' as its cost.</p></div>' +
         '<div class="row-side"><button type="button" class="btn sm secondary" data-act="rc-ask" data-key="' + key + '">Add recipe</button></div></div>';
@@ -2708,6 +2795,7 @@ function kitchenHtml(o) {
   var lines = '';
   o.items.forEach(function (it) {
     lines += '<div class="l kl"><span>' + (isCancel(it) ? 'CANCEL ' : '') + esc(label(it)) + '</span><span>x' + it.q + '</span></div>';
+    partsList(it).forEach(function (t) { lines += '<div class="l kl" style="padding-left:10px">&middot; ' + esc(t.toUpperCase()) + '</div>'; });
     if (hasMods(it)) it.mods.forEach(function (m) { lines += '<div class="l kl" style="padding-left:10px;font-weight:700">+ ' + esc(m.n).toUpperCase() + '</div>'; });
     if (it.note) lines += '<div class="l kl" style="padding-left:10px;font-weight:700">&raquo; ' + esc(it.note) + '</div>';
   });
@@ -2731,6 +2819,7 @@ function slipHtml(o) {
   var lines = '';
   o.items.forEach(function (it) {
     lines += '<div class="l"><span>' + esc(label(it)) + (it.q > 1 ? ' x' + it.q : '') + '</span><span>' + it.q + '</span></div>';
+    partsList(it).forEach(function (t) { lines += '<div class="l" style="padding-left:10px;font-size:10px">' + esc(t) + '</div>'; });
     if (hasMods(it)) it.mods.forEach(function (m) { lines += '<div class="l" style="padding-left:10px;font-size:10px">+ ' + esc(m.n) + '</div>'; });
     if (it.note) lines += '<div class="l" style="padding-left:10px;font-size:10px">' + esc(it.note) + '</div>';
   });
@@ -2789,6 +2878,7 @@ function customerBillHtml(o, method) {
     var lineAmt = it.p * it.q;
     lines += '<div class="l"><span>' + esc(label(it)) + '</span></div>';
     lines += '<div class="l" style="padding-left:10px;font-size:10px"><span>' + it.q + ' x ' + n0(base) + '</span><span>' + n0(base * it.q) + '</span></div>';
+    partsList(it).forEach(function (t) { lines += '<div class="l" style="padding-left:10px;font-size:10px">' + esc(t) + '</div>'; });
     if (hasMods(it)) it.mods.forEach(function (m) {
       lines += '<div class="l" style="padding-left:10px;font-size:10px"><span>+ ' + esc(m.n) + ' · ' + it.q + ' x ' + n0(m.p) + '</span><span>' + n0(m.p * it.q) + '</span></div>';
     });
@@ -2906,7 +2996,7 @@ function reslip(id) { var o = findOrder(id); if (o) printSlip(o); }
 var chg = null;
 var CHANGE_WHY = ['Customer changed mind', 'Wrong item punched', 'Item not available', 'Added later', 'Other'];
 var CANCEL_WHY = ['Customer changed mind', 'Wrong item punched', 'Item not available', 'Other'];
-function lineKey(it) { return [it.n, it.c, (it.mods || []).map(function (m) { return m.n; }).join('+'), it.note || '', it.free ? 'free' : ''].join('|'); }
+function lineKey(it) { var k = [it.n, it.c, (it.mods || []).map(function (m) { return m.n; }).join('+'), it.note || '', it.free ? 'free' : ''].join('|'); return hasParts(it) ? k + '|' + partsSig(it) : k; }
 function isCancel(it) { return !!(it.cancel || it.p < 0); }
 function liveAdjustments(o) { return orders.filter(function (x) { return x.adj && x.adj.of === o.id; }).sort(function (a, b) { return a.id - b.id; }); }
 function effectiveItems(o) {
@@ -3026,7 +3116,7 @@ function renderChange() {
     : 'Not paid yet: this updates the order and prints a change slip. Removing an item asks why straight away.';
   var list = '', cancelKeys = Object.keys(chg.cancels || {});
   chg.items.forEach(function (it, i) {
-    list += '<div class="line"><div><div class="line-name">' + esc(label(it)) + modsText(it) + '</div>' + (it.note ? '<div class="line-note">' + esc(it.note) + '</div>' : '') + '</div>' +
+    list += '<div class="line"><div><div class="line-name">' + esc(label(it)) + modsText(it) + '</div>' + (hasParts(it) ? '<div class="line-parts">' + esc(partsText(it)) + '</div>' : '') + (it.note ? '<div class="line-note">' + esc(it.note) + '</div>' : '') + '</div>' +
       '<div class="stepper"><button type="button" data-act="chg-dec" data-i="' + i + '" aria-label="One less">\u2212</button><b>' + it.q + '</b><button type="button" data-act="chg-inc" data-i="' + i + '" aria-label="One more">+</button></div>' +
       '<div class="line-total">' + n0(it.p * it.q) + '</div></div>';
   });
@@ -3080,19 +3170,20 @@ function changeQty(i, by) {
 }
 function changeAdd(i) {
   var m = MENU[i]; if (!m) return;
-  if (isOut(m)) { toast(m.n + ' is out today'); return; }
-  var kk = (!matchaLocal && m.kPrem) ? m.kPrem : m.k, found = null;
-  chg.items.forEach(function (c) { if (c.n === m.n && c.c === m.c && !c.note && !hasMods(c) && !c.free) found = c; });
+  if (isOut(m)) { toast(outOwn(m) ? m.n + ' is out today' : m.n + ': something in it is out today'); return; }
+  var line = newLine(m), sig = partsSig(line), found = null;
+  chg.items.forEach(function (c) { if (c.n === m.n && c.c === m.c && !c.note && !hasMods(c) && !c.free && partsSig(c) === sig) found = c; });
   if (found) { found.q++; clearCancelCredit(found, 1); }
-  else chg.items.push(m.v ? { n: m.n, c: m.c, p: m.p, k: kk, q: 1, v: m.v, vi: m.vi } : { n: m.n, c: m.c, p: m.p, k: kk, q: 1 });
+  else chg.items.push(line);
   renderChange();
 }
 function changeSlipHtml(o, d, adjNo) {
   var lines = '';
-  d.added.forEach(function (it) { lines += '<div class="l kl"><span>ADD ' + esc(label(it)) + modsText(it) + '</span><span>x' + it.q + '</span></div>' + (it.note ? '<div class="l kl" style="padding-left:10px;font-weight:700">&raquo; ' + esc(it.note) + '</div>' : ''); });
+  function partLines(it) { return partsList(it).map(function (t) { return '<div class="l kl" style="padding-left:10px">&middot; ' + esc(t.toUpperCase()) + '</div>'; }).join(''); }
+  d.added.forEach(function (it) { lines += '<div class="l kl"><span>ADD ' + esc(label(it)) + modsText(it) + '</span><span>x' + it.q + '</span></div>' + partLines(it) + (it.note ? '<div class="l kl" style="padding-left:10px;font-weight:700">&raquo; ' + esc(it.note) + '</div>' : ''); });
   d.removed.forEach(function (it) {
     var w = chgCancelWhyText(chg.cancels[lineKey(it)]);
-    lines += '<div class="l kl"><span>CANCEL ' + esc(label(it)) + modsText(it) + '</span><span>x' + it.q + '</span></div>' +
+    lines += '<div class="l kl"><span>CANCEL ' + esc(label(it)) + modsText(it) + '</span><span>x' + it.q + '</span></div>' + partLines(it) +
       (w ? '<div class="l kl" style="padding-left:10px;font-weight:700">&raquo; ' + esc(w) + '</div>' : '') +
       (it.note ? '<div class="l kl" style="padding-left:10px;font-weight:700">&raquo; ' + esc(it.note) + '</div>' : '');
   });
@@ -3749,7 +3840,15 @@ function renderWaiterSales(t) {
     : '<p class="hint">No waiter chosen on any order ' + (period === 'today' ? 'today' : 'this month') + ' yet.</p>');
 }
 /* Griddle camera against the till (11 Oct 2026): the server posts 'feed' rows (kind griddle, one per trading day). */
-function burgersRung(list) { var n = 0; list.forEach(function (o) { o.items.forEach(function (it) { if (it.c === 'Burgers') n += isCancel(it) ? -it.q : it.q; }); }); return n; }
+function burgersRung(list) {
+  var n = 0;
+  list.forEach(function (o) { o.items.forEach(function (it) {
+    var s = isCancel(it) ? -1 : 1;
+    if (it.c === 'Burgers') n += s * it.q;
+    if (hasParts(it)) it.parts.forEach(function (p) { if (p.c === 'Burgers') n += s * it.q * p.q; });   /* the burgers inside a deal */
+  }); });
+  return n;
+}
 function renderGriddleFeed(t) {
   var box = $('griddleRows'); if (!box) return;
   var feeds = more.feed.filter(function (f) { return f.kind === 'griddle' && inPeriod({ iso: f.day }); }).sort(function (a, b) { return a.day < b.day ? 1 : -1; });
@@ -3784,7 +3883,7 @@ function renderGriddleFeed(t) {
   if (modernAll) {
     h = (feeds.length > 1 ? '<p class="hint">' + (feeds.length - excluded) + ' comparable days: about ' + seenAll + ' seen on the griddle, ' + rungAll + ' rung on the till' + (feeds.length > excluded ? ', difference ' + (seenAll - rungAll) : '') + '.' + (excluded ? ' ' + excluded + ' days not comparable; excluded from totals.' : '') + '</p>' : '') + h + '<p class="hint">An estimate; a gap is a reason to look, not proof of an unrung sale. The camera cannot tell who rang what.</p>';
   } else if (feeds.length > 1) h = '<p class="hint">' + feeds.length + ' days: about ' + seenAll + ' seen on the griddle, ' + rungAll + ' rung on the till, difference ' + (seenAll - rungAll) + '. Bun halves divided by two, an estimate; a gap is a reason to look, not proof.</p>' + h;
-  else h += '<p class="hint">Bun halves toasted, divided by two, against lines in the Burgers category. An estimate; a gap is a reason to look, not proof of an unrung sale. The camera cannot tell who rang what.</p>';
+  else h += '<p class="hint">Bun halves toasted, divided by two, against burgers rung (the Burgers category and the burgers inside deals). An estimate; a gap is a reason to look, not proof of an unrung sale. The camera cannot tell who rang what.</p>';
   box.innerHTML = h;
 }
 /* Waiter shift sign-off (11 Oct 2026): each waiter confirms their own day's figures; 'signoffs' records. */
@@ -4310,7 +4409,7 @@ function onClick(ev) {
   if (el.hasAttribute('data-cat')) { ui.cat = el.getAttribute('data-cat'); ui.q = ''; $('searchInput').value = ''; renderCats(); renderTiles(); return; }
   if (el.hasAttribute('data-deal')) { setDeal(el.getAttribute('data-deal')); closeModal(); return; }
   if (el.hasAttribute('data-chip')) {
-    if (el.getAttribute('data-remake-why') || (el.parentNode && el.parentNode.id === 'remakeWhy')) {
+    if (el.getAttribute('data-remake-why') || (el.parentNode && (el.parentNode.id === 'remakeWhy' || el.parentNode.classList.contains('combo-pick')))) {   /* pick one */
       [].forEach.call((el.parentNode || document).querySelectorAll('button[data-chip]'), function (b) { b.classList.toggle('on', b === el); });
     } else {
       el.classList.toggle('on');
@@ -4468,7 +4567,7 @@ function onClick(ev) {
     case 'discount': openDiscount(); break;
     case 'apply-disc': ui.deal = null; setDiscount($('discountPct').value); closeModal(); break;
     case 'line-note': openLineNote(i); break;
-    case 'apply-note': setLineMods(i, modsFromModal()); setLineNote(i, noteFromModal()); closeModal(); break;
+    case 'apply-note': setLineParts(i, partsFromModal()); setLineMods(i, modsFromModal()); setLineNote(i, noteFromModal()); closeModal(); break;
     case 'clear-note': setLineMods(i, []); setLineNote(i, ''); closeModal(); break;
     case 'rekitchen': rekitchen(id); break;
     case 'waiter': openWaiter(); break;
