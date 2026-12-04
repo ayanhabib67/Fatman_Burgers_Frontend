@@ -82,7 +82,11 @@ export async function syncNow() {
   next = saveState(next);
 
   if (keys.length && !result.reset) {
-    clearOutboxKeys(next, keys);
+    const skipped = new Set(result.skippedKeys || []);
+    clearOutboxKeys(
+      next,
+      keys.filter((k) => !skipped.has(k))
+    );
   }
 
   return result;

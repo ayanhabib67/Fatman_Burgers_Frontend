@@ -18,8 +18,9 @@ window.WHIPPED_CONFIG = {
   /* ---- Which shop this till belongs to ----
      The database keeps each outlet's orders, PINs and devices apart. */
   OUTLET: 'fatman',
-  /* One-shot: next till load clears local orders (DB already wiped). Change token to wipe again. */
-  WIPE_ORDERS_TOKEN: '2026-11-15-clear-till-14',
+  /* One-shot local clear ONLY when intentionally set to a NEW token.
+     Leave empty in normal use — a new token can wipe unsynced sales. */
+  WIPE_ORDERS_TOKEN: '',
 
   /* Cash and Transfer at 15%; Card at 8%. */
   TAX: { enabled: true, rates: { Cash: 15, Card: 8, Transfer: 15 }, inclusive: false, showLine: true },

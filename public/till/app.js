@@ -404,19 +404,25 @@ function load() {
     var wipeTok = txt(CFG.WIPE_ORDERS_TOKEN, 40);
     var wipeKey = 'pos_wipe_orders' + SUF;
     if (wipeTok && localStorage.getItem(wipeKey) !== wipeTok) {
-      Object.keys(outbox).forEach(function (k) {
-        if (/^(orders|voided|expenses|days|moves):/.test(k)) delete outbox[k];
+      /* Never discard sales that have not reached the server. */
+      var pendingSales = Object.keys(outbox).some(function (k) {
+        return /^(orders|voided|expenses|days|moves):/.test(k);
       });
-      orders = [];
-      voided = [];
-      expenses = [];
-      more.days = [];
-      more.moves = [];
-      closeDraft = null;
-      seq = 0;
-      dirty = false;
-      localStorage.setItem(wipeKey, wipeTok);
-      try { localStorage.setItem(KEY, stateBlob()); } catch (e2) {}
+      if (pendingSales) {
+        console.warn('[pos] WIPE_ORDERS_TOKEN ignored: unsynced sales still in outbox');
+      } else {
+        orders = [];
+        voided = [];
+        expenses = [];
+        more.days = [];
+        more.moves = [];
+        closeDraft = null;
+        seq = 0;
+        dirty = false;
+        cursor = 0; /* re-pull recent history from server after intentional wipe */
+        localStorage.setItem(wipeKey, wipeTok);
+        try { localStorage.setItem(KEY, stateBlob()); } catch (e2) {}
+      }
     }
   } catch (e) { storageOK = false; }
 }
@@ -686,7 +692,13 @@ function apiSync(cb, round) {
       if (me && me.session === asSession) { meOut(false); applyMe(); if (role === 'barista') askWhoAmI(true, 'Your sign-in has ended. Sign in again to save your orders.'); }
       else if (me && role === 'barista') syncAgain = true;
     } else {
-      Object.keys(sent).forEach(function (k) { var rec = recFor(k); if (!rec || (rec.u || 0) === sent[k]) delete outbox[k]; });
+      var skippedSet = {};
+      (Array.isArray(res.skippedKeys) ? res.skippedKeys : []).forEach(function (k) { skippedSet[k] = 1; });
+      Object.keys(sent).forEach(function (k) {
+        if (skippedSet[k]) return; /* keep retrying invalid/skipped uploads */
+        var rec = recFor(k);
+        if (!rec || (rec.u || 0) === sent[k]) delete outbox[k];
+      });
       if (Array.isArray(res.rejected) && res.rejected.length) handleRefused(res.rejected.filter(function (k) { return sent[k] != null; }));
     }
     var d = { orders: [], voided: [], expenses: [], customItems: [] };
