@@ -76,7 +76,7 @@ function renderKitchen() {
     var m = elapsedMin(o), cls = m >= 15 ? ' late' : m >= 8 ? ' slow' : '';
     h += '<div class="kds-card' + cls + '">' +
       '<div class="kds-head"><div class="kds-top"><span class="num kds-no">#' + pad(o.no) + '</span><span class="kds-age">' + Math.floor(m) + ' min</span></div>' +
-      '<div class="kds-meta">' + (o.remake ? '<b class="badge Unpaid">REMAKE of #' + pad(o.remake.no) + ', ' + esc(o.remake.why) + '</b> · ' : '') + (o.adj ? '<b class="badge Unpaid">CHANGE to #' + pad(o.adj.no) + ', ' + esc(o.adj.why) + '</b> · ' : '') + (o.edits && nowMs() - o.edits[o.edits.length - 1].at < 15 * 60000 ? '<b class="badge Unpaid">CHANGED ' + esc(o.edits[o.edits.length - 1].d) + '</b> · ' : '') + (o.svc ? '<b>' + esc(o.svc) + '</b> · ' : '') + esc(shortTime(o)) + (o.channel !== 'Counter' ? ' · ' + esc(channelLabel(o.channel)) : '') + (o.customer && o.customer !== 'Walk-in' ? ' · ' + esc(o.customer) : '') + (o.waiter ? ' · ' + esc(o.waiter) : '') + '</div></div>' +
+      '<div class="kds-meta">' + (o.remake ? '<b class="badge Unpaid">REMAKE of #' + pad(o.remake.no) + ', ' + esc(o.remake.why) + '</b> · ' : '') + (o.adj ? '<b class="badge Unpaid">CHANGE to #' + pad(o.adj.no) + ', ' + esc(o.adj.why) + '</b> · ' : '') + (o.edits && nowMs() - o.edits[o.edits.length - 1].at < 15 * 60000 ? '<b class="badge Unpaid">CHANGED ' + esc(o.edits[o.edits.length - 1].d) + '</b> · ' : '') + (o.noteAt && nowMs() - o.noteAt < 15 * 60000 ? '<b class="badge Unpaid">' + (o.note ? 'NEW INSTRUCTIONS' : 'INSTRUCTIONS OFF') + '</b> · ' : '') + (o.svc ? '<b>' + esc(o.svc) + '</b> · ' : '') + esc(shortTime(o)) + (o.channel !== 'Counter' ? ' · ' + esc(channelLabel(o.channel)) : '') + (o.customer && o.customer !== 'Walk-in' ? ' · ' + esc(o.customer) : '') + (o.waiter ? ' · ' + esc(o.waiter) : '') + '</div></div>' +
       '<div class="kds-body"><ul class="kds-items">' + o.items.map(function (it) {
         return '<li><span class="kds-q">' + it.q + '×</span><span class="kds-n">' + (isCancel(it) ? '<span class="kds-cancel">CANCEL</span> ' : '') + esc(label(it)) +
           partsList(it).map(function (t) { return '<span class="kds-part">' + esc(t) + '</span>'; }).join('') +
@@ -311,6 +311,9 @@ function cleanOrder(o) {
     if (!o.edits.length) delete o.edits;
   } else delete o.edits;
   if (o.note != null) { o.note = txt(o.note, 160); if (!o.note) delete o.note; }
+  if (o.noteAt != null) { o.noteAt = num(o.noteAt); if (!o.noteAt) delete o.noteAt; }
+  if (o.noteBy != null) { o.noteBy = txt(o.noteBy, 30); if (!o.noteBy) delete o.noteBy; }
+  if (o.cash && typeof o.cash === 'object' && num(o.cash.got) > 0) o.cash = { got: num(o.cash.got), back: num(o.cash.back) }; else delete o.cash;
   if (o.waiter != null) { o.waiter = txt(o.waiter, 30); if (!o.waiter) delete o.waiter; }
   if (o.table != null) o.table = num(o.table);
   o.items = o.items.filter(function (it) { return it && typeof it === 'object'; }).map(function (it) {
@@ -877,13 +880,13 @@ function closeModal() {
   document.body.classList.remove('modal-open');
   if (lastFocus && lastFocus.focus) lastFocus.focus();
 }
-function showDone(no, text) {
-  var d = $('done');
+function showDone(no, text, holdMs) {
+  var d = $('done'), hold = holdMs || 1100;
   $('doneNo').textContent = '#' + pad(no); $('doneT').textContent = text;
   d.classList.remove('hidden', 'out');
   clearTimeout(showDone._a); clearTimeout(showDone._b);
-  showDone._a = setTimeout(function () { d.classList.add('out'); }, 1100);
-  showDone._b = setTimeout(function () { d.classList.add('hidden'); }, 1400);
+  showDone._a = setTimeout(function () { d.classList.add('out'); }, hold);
+  showDone._b = setTimeout(function () { d.classList.add('hidden'); }, hold + 300);
 }
 
 /* ====== LOGIN ====== */
@@ -1172,6 +1175,7 @@ function renderCart(tick) {
   $('chargeLbl').textContent = ca ? 'Put on the ' + ca.name + ' account' : 'Charge ' + money(t.total);
   $('chargeBtn').querySelector('small').textContent = ca ? money(t.total) + ', prints an order slip' : 'prints the receipt';
   $('paySeg').classList.toggle('hidden', !!ca);
+  renderCashIn(t.total);
   $('payNowBtn').classList.toggle('hidden', !ca);
   if ($('laterBtn')) { $('laterBtn').classList.toggle('hidden', !!ca); $('laterBtn').disabled = !cart.length; }
   $('chargeBtn').disabled = !cart.length;
@@ -1718,8 +1722,50 @@ function renderServiceSeg() {
   el.innerHTML = SERVICE.map(function (v) { return '<button type="button" data-v="' + esc(v) + '">' + esc(v) + '</button>'; }).join('');
   el.classList.remove('hidden'); setService(svcDefault());
 }
+/* ---- Cash received and change (4 Dec 2026). On a cash sale the till can type what the customer handed over, or tap a
+   round note, and the till shows the change to give back. It is kept on the order (o.cash = {got, back}) and printed on
+   the receipt. Left empty, the sale rings exactly as before. The same box is on Orders, Mark paid, when paid in cash. ---- */
+function cashDue(total) { return Math.round(num(total)); }   /* cash changes hands in whole rupees, the bill as shown */
+function cashDigits(v) { return Math.max(0, Math.floor(num(String(v == null ? '' : v).replace(/[^\d]/g, '')))); }
+function cashNotes(due) {
+  var out = [];
+  due = cashDue(due);
+  [500, 1000, 5000, 10000].forEach(function (step) { var v = Math.ceil(Math.max(1, due) / step) * step; if (v > due && out.indexOf(v) < 0) out.push(v); });
+  return out.slice(0, 3);
+}
+function cashChipsHtml(due, got, act) {
+  return cashNotes(due).map(function (v) {
+    return '<button type="button" data-act="' + act + '" data-v="' + v + '"' + (got === v ? ' class="on"' : '') + '>' + n0(v) + '</button>';
+  }).join('');
+}
+function paintCashBack(id, got, due) {
+  var el = $(id); if (!el) return;
+  el.classList.toggle('hidden', !got);
+  if (!got) { el.innerHTML = ''; return; }
+  var back = got - cashDue(due), short = back < 0;
+  el.classList.toggle('short', short);
+  el.innerHTML = '<span class="cash-back-l">' + (short ? 'Short by' : 'Change to give back') + '</span>' +
+    '<b class="cash-back-amt num">' + n0(Math.abs(back)) + ' PKR</b>';
+}
+function cashGot() { return $('cashGot') ? cashDigits($('cashGot').value) : 0; }
+function renderCashIn(due) {
+  var box = $('cashIn'); if (!box) return;
+  var show = !!cart.length && ui.payment === 'Cash' && !channelAccount() && !isRole('waiter');
+  box.classList.toggle('hidden', !show);
+  if (!show) return;
+  var got = cashGot();
+  $('cashQuick').innerHTML = cashChipsHtml(due, got, 'cash-note');
+  paintCashBack('cashBack', got, due);
+}
+function cashTyped() {
+  var box = $('cashGot'); if (!box) return;
+  var clean = box.value.replace(/[^\d]/g, '');
+  if (clean !== box.value) box.value = clean;
+  renderCashIn(cartTotals().total);
+}
 function resetOrderForm() {
   cart = []; ui.channel = 'Counter'; ui.payment = 'Cash'; ui.payNow = false; ui.deal = null;
+  if ($('cashGot')) $('cashGot').value = '';
   setSeg('chanSeg', 'Counter'); setSeg('paySeg', 'Cash');
   setService(svcDefault());
   if ($('tableNo')) $('tableNo').value = '';
@@ -1739,6 +1785,8 @@ function confirmOrder(payment, acctWho, preId, okId) {
   /* Pay at the end: price with the Cash/Card/Transfer chip they already picked, not zero tax. */
   var priceAs = payment === 'Unpaid' ? (ui.payment || 'Cash') : payment;
   var t = cartTotals(priceAs), cogs = 0, chan = ui.channel;
+  var got = payment === 'Cash' ? cashGot() : 0;
+  if (got && got < cashDue(t.total)) { toast('Cash received ' + n0(got) + ' is less than the bill ' + n0(t.total)); if ($('cashGot')) $('cashGot').focus(); return; }
   if (needsOk('discount') && !ui.deal && t.pct > num(policy.disc_cap) && !okId) {
     var nid = newId();
     approve('discount', nid, t.disc, t.pct + '% off, ' + money(t.disc) + ' on ' + money(t.sub), function (k) { confirmOrder(payment, acctWho, nid, k); });
@@ -1753,6 +1801,7 @@ function confirmOrder(payment, acctWho, preId, okId) {
   };
   if (payment === 'Unpaid') o.payBy = priceAs;
   applyOrderTax(o);
+  if (got && got >= cashDue(o.total)) o.cash = { got: got, back: got - cashDue(o.total) };
   if (acctWho && acctWho.acct) o.acct = acctWho.acct;
   if (ui.deal) o.deal = copy(ui.deal);
   var onote = $('orderNote') ? txt($('orderNote').value, 160).trim() : '';
@@ -1773,7 +1822,8 @@ function confirmOrder(payment, acctWho, preId, okId) {
   rememberCustomer(o);
   if (payment === 'Unpaid') printSlip(o, true); else printReceipt(o, true);
   resetOrderForm(); closeSheet(); refreshAll();
-  showDone(o.no, payment === 'Unpaid' ? 'On account: ' + o.customer : 'Paid by ' + payment.toLowerCase());
+  if (o.cash) showDone(o.no, 'Paid by cash · give back ' + n0(o.cash.back) + ' PKR', 2600);
+  else showDone(o.no, payment === 'Unpaid' ? 'On account: ' + o.customer : 'Paid by ' + payment.toLowerCase());
 }
 /* ====== ACCOUNTS: who owes what ====== */
 function liveAccounts() {
@@ -2919,7 +2969,9 @@ function customerBillHtml(o, method) {
       ? '<div class="l" style="margin-top:5px"><span>PAY BY</span><span>' + esc(String(pay).toUpperCase()) + '</span></div>' +
         '<div style="text-align:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:12px;font-weight:600;letter-spacing:1px;margin:8px 0 4px">PAYMENT PENDING</div>' +
         '<div style="text-align:center;font-size:10px">Please settle at the counter.</div>'
-      : '<div class="l" style="margin-top:5px"><span>PAID BY</span><span>' + esc(String(o.payment).toUpperCase()) + '</span></div>') +
+      : '<div class="l" style="margin-top:5px"><span>PAID BY</span><span>' + esc(String(o.payment).toUpperCase()) + '</span></div>' +
+        (o.payment === 'Cash' && o.cash && o.cash.got ? '<div class="l"><span>CASH RECEIVED</span><span>' + n0(o.cash.got) + '</span></div>' +
+          '<div class="l" style="font-weight:700"><span>CHANGE</span><span>' + n0(o.cash.back) + '</span></div>' : '')) +
     (o.visit && LOYALTY ? '<div class="l" style="font-size:10px"><span>VISIT ' + o.visit + '</span><span>' + (o.reward ? 'free ' + esc(o.reward) + ' today' : (LOYALTY.every - o.visit % LOYALTY.every) + ' more to a free ' + esc(LOYALTY.item)) + '</span></div>' : '') +
     (o.waiter ? '<div class="l"><span>SERVED BY</span><span>' + esc(o.waiter) + '</span></div>' : '') +
     '<div class="foot">' + doodles() +
@@ -3317,6 +3369,66 @@ function sendRemake(id, okId, kept) {
   closeModal(); refreshAll(); toast('Remake #' + pad(r.no) + ' sent to the kitchen');
 }
 function rekitchen(id) { var o = findOrder(id); if (o) { sendToPrinter(kitchenHtml(o)); toast('Kitchen slip for #' + pad(o.no) + ' sent again'); } }
+/* ---- Instructions on a running order (4 Dec 2026). After an order is rung, the till or a waiter can add or change its
+   instructions for the kitchen ("no onions on one burger", "bring the drinks first"). It is the order's own note, so the
+   kitchen screen, the slips and the receipt already show it; who and when are kept (noteBy, noteAt), and a short kitchen
+   slip prints with just the new instructions. No money moves, so no reason or approval is asked. ---- */
+var runNoteId = 0;
+function canRunNote(o) { return !!(o && !o.remake && !o.adj && (o.payment === 'Unpaid' || isToday(o))); }
+function askRunNote(id) {
+  var o = findOrder(id); if (!canRunNote(o)) return;
+  runNoteId = o.id;
+  var meta = [o.customer && o.customer !== 'Walk-in' ? esc(o.customer) : 'Walk-in', o.table ? 'Table ' + num(o.table) : '', o.svc ? esc(o.svc) : ''].filter(Boolean).join(' · ');
+  openModal('<h2 id="modalTitle">Instructions for <span class="num">#' + pad(o.no) + '</span></h2>' +
+    '<p class="run-note-meta">' + meta + '</p>' +
+    '<p class="run-note-items">' + esc(itemsText(o)) + '</p>' +
+    '<div class="chips tight run-note-chips" id="runNoteChips" role="group" aria-label="Quick instructions">' + NOTE_CHIPS.map(function (c) {
+      return '<button type="button" data-act="run-note-chip" data-v="' + esc(c) + '">' + esc(c) + '</button>';
+    }).join('') + '</div>' +
+    '<textarea id="runNoteText" class="run-note-text" maxlength="160" rows="3" placeholder="Type the instructions, e.g. no onions on one burger" aria-label="Instructions for the kitchen">' + esc(o.note || '') + '</textarea>' +
+    '<p class="deal-note">Shows on the kitchen screen and prints a kitchen slip with the instructions.</p>' +
+    '<div class="modal-actions">' + (o.note ? '<button type="button" class="btn secondary" data-act="run-note-clear">Remove</button>' : '<button type="button" class="btn secondary" data-act="close-modal">Cancel</button>') +
+    '<button type="button" class="btn primary" data-act="run-note-save">Send to kitchen</button></div>');
+  var box = $('runNoteText');
+  if (box) { box.addEventListener('input', markRunNoteChips); markRunNoteChips(); }
+}
+function runNoteParts(text) { return String(text || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean); }
+function markRunNoteChips() {
+  var have = runNoteParts($('runNoteText') && $('runNoteText').value).map(function (s) { return s.toLowerCase(); });
+  [].forEach.call(document.querySelectorAll('#runNoteChips button'), function (b) { b.classList.toggle('on', have.indexOf(String(b.getAttribute('data-v')).toLowerCase()) >= 0); });
+}
+function toggleRunNoteChip(v) {
+  var box = $('runNoteText'); if (!box) return;
+  var parts = runNoteParts(box.value), low = parts.map(function (s) { return s.toLowerCase(); }), at = low.indexOf(String(v).toLowerCase());
+  if (at >= 0) parts.splice(at, 1); else parts.push(v);
+  box.value = txt(parts.join(', '), 160);
+  markRunNoteChips();
+}
+function saveRunNote(clear) {
+  var o = findOrder(runNoteId); if (!canRunNote(o)) { closeModal(); return; }
+  var text = clear ? '' : txt(($('runNoteText') && $('runNoteText').value) || '', 160).replace(/\s+/g, ' ').trim();
+  if (text === (o.note || '')) { closeModal(); toast(text ? 'Instructions are the same' : 'No instructions to save'); return; }
+  if (text) o.note = text; else delete o.note;
+  o.noteAt = nowMs(); o.noteBy = whoName();
+  stamp(o); commit('orders', o.id);
+  if (KITCHEN_SLIP) sendToPrinter(noteSlipHtml(o));
+  runNoteId = 0;
+  closeModal(); refreshAll();
+  toast(text ? 'Instructions for #' + pad(o.no) + ' sent to the kitchen' : 'Instructions taken off #' + pad(o.no));
+}
+function noteSlipHtml(o) {
+  var big = 'font-family:-apple-system,BlinkMacSystemFont,sans-serif;';
+  return '<div class="rc kitchen' + (paper80 ? '' : ' narrow') + '"><div class="sub">INSTRUCTIONS FOR #' + pad(o.no) + '</div>' +
+    '<div style="text-align:center;' + big + 'font-size:46px;font-weight:700;line-height:1.1">' + pad(o.no) + '</div>' +
+    '<div class="l"><span>' + esc(timeNow()) + '</span><span>' + (o.note ? 'NEW INSTRUCTIONS' : 'INSTRUCTIONS OFF') + '</span></div>' +
+    (o.svc ? '<div style="text-align:center;' + big + 'font-size:20px;font-weight:800;letter-spacing:2px;margin:4px 0">' + esc(String(o.svc).toUpperCase()) + (o.table ? ' &middot; TABLE ' + num(o.table) : '') + '</div>' : '') +
+    (o.customer && o.customer !== 'Walk-in' ? '<div class="l"><span>FOR</span><span>' + esc(o.customer) + '</span></div>' : '') +
+    '<div class="rule"></div>' +
+    '<div class="l kl" style="font-weight:700">' + (o.note ? 'NOTE: ' + esc(o.note) : 'NO SPECIAL INSTRUCTIONS NOW') + '</div>' +
+    '<div class="rule"></div>' +
+    '<div style="font-size:10px;line-height:1.35">ON THE ORDER: ' + esc(itemsText(o)) + '</div>' +
+    '</div>';
+}
 
 /* ====== PAY LATER, VOID, EXPENSES ====== */
 var paidAsk = null;
@@ -3352,6 +3464,31 @@ function paidDiscPreviewHtml() {
 function updatePaidDiscPreview() {
   var el = $('paidDiscPreview'); if (!el || !paidAsk) return;
   el.outerHTML = paidDiscPreviewHtml();
+  updatePaidCash();
+}
+/* Mark paid in cash: what the customer handed over, and the change (the Sell screen's box, for a bill paid at the end) */
+function paidCashOn() { return !!(paidAsk && paidAsk.mode === 'pay' && !paidAsk.deal && paidAsk.method === 'Cash'); }
+function paidCashHtml() {
+  if (!paidCashOn()) return '';
+  var got = cashDigits(paidAsk.cashGot), due = paidAskDuePreview().due;
+  return '<div class="cash-in in-modal" id="paidCashIn">' +
+    '<div class="cash-in-row"><label class="cash-in-got" for="paidCashGot"><span>Cash received</span>' +
+    '<input type="tel" id="paidCashGot" inputmode="numeric" placeholder="Amount" aria-label="Cash received from the customer" autocomplete="off" maxlength="7" value="' + (got || '') + '"></label>' +
+    '<div class="cash-quick" id="paidCashQuick" role="group" aria-label="Quick cash amounts">' + cashChipsHtml(due, got, 'paid-cash-note') + '</div></div>' +
+    '<div class="cash-back hidden" id="paidCashBack" role="status" aria-live="polite"></div></div>';
+}
+function updatePaidCash() {
+  if (!paidCashOn() || !$('paidCashIn')) return;
+  var got = cashDigits(paidAsk.cashGot), due = paidAskDuePreview().due;
+  $('paidCashQuick').innerHTML = cashChipsHtml(due, got, 'paid-cash-note');
+  paintCashBack('paidCashBack', got, due);
+}
+function paidCashTyped() {
+  var box = $('paidCashGot'); if (!box || !paidAsk) return;
+  var clean = box.value.replace(/[^\d]/g, '');
+  if (clean !== box.value) box.value = clean;
+  paidAsk.cashGot = cashDigits(clean);
+  updatePaidCash();
 }
 function renderPaidAsk() { if (paidAsk) askPayMethod(paidAsk.id, 'pay'); }
 function openPaidDiscount() {
@@ -3381,9 +3518,13 @@ function openPaidDiscount() {
     '<label for="paidDiscPct">Or type another %</label>' +
     '<div class="split disc-apply"><input type="number" id="paidDiscPct" inputmode="numeric" min="0" max="100" placeholder="0–100"' + (!deal && std.indexOf(pct) < 0 ? ' value="' + pct + '"' : '') + '>' +
     '<button type="button" class="btn primary" data-act="paid-disc-apply">Apply</button></div>' +
-    paidDiscPreviewHtml() +
-    '<p class="deal-note">Tap a discount, then Apply to continue to print.</p>' +
+    paidDiscPreviewHtml() + paidCashHtml() +
+    (paidCashOn()
+      ? '<button type="button" class="btn primary paid-cash-go" data-act="paid-disc-apply">Mark paid, print receipt</button>'
+      : '<p class="deal-note">Tap a discount, then Apply to continue to print.</p>') +
     '<button type="button" class="btn quiet" data-act="close-modal">Cancel</button></div>', 'disc-modal');
+  var cashBox = $('paidCashGot');
+  if (cashBox) { cashBox.addEventListener('input', paidCashTyped); updatePaidCash(); }
   var box = $('paidDiscPct');
   if (box) {
     box.addEventListener('input', function () {
@@ -3454,6 +3595,7 @@ function finishBillFromDisc() {
   }
   o.payment = method;
   applyOrderTax(o);
+  if (o.cash) { if (method !== 'Cash' || o.cash.got < cashDue(o.total)) delete o.cash; else o.cash.back = o.cash.got - cashDue(o.total); }   /* a reprint that changes the bill keeps the change honest */
   stamp(o);
   commit('orders', o.id);
   paidAsk = null;
@@ -3469,14 +3611,22 @@ function markPaid(id, method) {
   if (['Cash', 'Card', 'Transfer'].indexOf(method) < 0) { toast('Pick Cash, Card or Transfer'); return; }
   if (paidAsk && paidAsk.id === id && paidAsk.deal) method = 'Card';
   if (o.deal && method !== 'Card') { toast(o.deal.bank + ' card deal: order #' + pad(o.no) + ' can only be paid by card'); return; }
+  var got = (method === 'Cash' && paidAsk && paidAsk.id === id) ? cashDigits(paidAsk.cashGot) : 0;
+  if (got) {
+    var dueNow = paidAskDuePreview().due;
+    if (got < cashDue(dueNow)) { toast('Cash received ' + n0(got) + ' is less than the bill ' + n0(dueNow)); if ($('paidCashGot')) $('paidCashGot').focus(); return; }
+  }
   var a = (paidAsk && paidAsk.id === id) ? paidAskAmount() : { pct: num(o.discountPct), disc: num(o.discount) };
   o.discountPct = a.pct; o.discount = a.disc;
   if (paidAsk && paidAsk.id === id && paidAsk.deal) o.deal = copy(paidAsk.deal);
   else if (o.deal && a.pct !== num(o.deal.pct)) delete o.deal;
-  o.payment = method; applyOrderTax(o); o.paidAt = timeNow(); o.paidDate = localeDay(); o.paidIso = isoNow(); stamp(o);
+  o.payment = method; applyOrderTax(o); o.paidAt = timeNow(); o.paidDate = localeDay(); o.paidIso = isoNow();
+  if (got && got >= cashDue(o.total)) o.cash = { got: got, back: got - cashDue(o.total) }; else delete o.cash;
+  stamp(o);
   paidAsk = null;
   commit('orders', o.id); closeModal(); refreshAll(); printReceipt(o);
-  toast('Order #' + pad(o.no) + ' paid by ' + method.toLowerCase() + (a.pct ? ' · ' + a.pct + '% off' : ''));
+  if (o.cash) showDone(o.no, 'Paid by cash · give back ' + n0(o.cash.back) + ' PKR', 2600);
+  toast('Order #' + pad(o.no) + ' paid by ' + method.toLowerCase() + (a.pct ? ' · ' + a.pct + '% off' : '') + (o.cash ? ' · change ' + n0(o.cash.back) : ''));
 }
 function askVoid(id) {
   var o = findOrder(id); if (!o) return;
@@ -3622,14 +3772,23 @@ function unpaidRow(o, withChannel, sn) {
   return '<div class="row unpaid' + (o.bill ? ' billed' : '') + '">' + snCol(sn || 1) + tableCol(o) + '<div class="row-main"><h3><span class="num">#' + pad(o.no) + '</span> ' + esc(o.customer) +
     (o.bill ? ' <span class="badge Unpaid">Bill asked ' + Math.max(0, Math.round((nowMs() - o.bill) / 60000)) + ' min ago</span>' : '') + (o.servedAt ? ' <span class="badge Cash">Served</span>' : '') +
     (o.waiter && !isRole('waiter') ? ' <small>' + esc(o.waiter) + '</small>' : '') + '</h3>' +
-    '<p>' + esc(itemsText(o)) + '</p><p>Rung ' + esc(dayText(o)) + ' at ' + esc(shortTime(o)) + (o.svc ? ', ' + esc(o.svc) : '') + (withChannel ? ', ' + esc(o.channel) : '') + '</p></div>' +
+    '<p>' + esc(itemsText(o)) + '</p>' + runNoteLine(o) + '<p>Rung ' + esc(dayText(o)) + ' at ' + esc(shortTime(o)) + (o.svc ? ', ' + esc(o.svc) : '') + (withChannel ? ', ' + esc(o.channel) : '') + '</p></div>' +
     '<div class="row-side"><span class="row-amt">' + n0(o.total) + '</span>' +
     '<button type="button" class="btn sm secondary" data-act="reslip" data-id="' + o.id + '">Print slip</button>' +
     (rolesOn && !o.servedAt ? '<button type="button" class="btn sm secondary" data-act="served" data-id="' + o.id + '">Served</button>' : '') +
+    runNoteBtn(o) +
     '<button type="button" class="btn sm secondary" data-act="chg-ask" data-id="' + o.id + '">Change</button>' +
     (isRole('waiter') && !o.bill ? '<button type="button" class="btn sm primary" data-act="bill-ask" data-id="' + o.id + '">Bill please</button>' : '') +
     '<button type="button" class="btn sm primary" data-act="ask-paid" data-id="' + o.id + '">Mark paid</button>' +
     (role === 'owner' ? '<button type="button" class="btn sm danger" data-act="ask-void" data-id="' + o.id + '">Void</button>' : '') + '</div></div>';
+}
+function runNoteLine(o, short) {
+  if (!o.note) return '';
+  var at = o.noteAt ? new Date(o.noteAt) : null, when = at ? ('0' + at.getHours()).slice(-2) + ':' + ('0' + at.getMinutes()).slice(-2) : '';
+  return '<p class="row-note"><b>Instructions</b> ' + esc(o.note) + (!short && o.noteBy && when ? ' <small>· ' + esc(o.noteBy) + ', ' + when + '</small>' : '') + '</p>';
+}
+function runNoteBtn(o) {
+  return canRunNote(o) ? '<button type="button" class="btn sm secondary run-note-btn' + (o.note ? ' has' : '') + '" data-act="run-note" data-id="' + o.id + '">' + (o.note ? 'Edit instructions' : 'Instructions') + '</button>' : '';
 }
 function orderChanMatch(o) {
   if (ui.ordersChan === 'Foodpanda') return o.channel === 'Foodpanda';
@@ -3637,9 +3796,10 @@ function orderChanMatch(o) {
 }
 function todayOrderRow(o, sn) {
   return '<div class="row">' + snCol(sn) + tableCol(o) + '<div class="row-main"><h3><span class="num">#' + pad(o.no) + '</span>' + (o.remake ? '<span class="badge Unpaid">Remake of #' + pad(o.remake.no) + '</span>' : o.adj ? '<span class="badge Unpaid">Change to #' + pad(o.adj.no) + '</span>' + badge(o.payment) : badge(o.payment)) + (o.edits ? ' <span class="badge Unpaid">changed ' + o.edits.length + '×</span>' : '') + '</h3>' +
-    '<p>' + esc(itemsText(o)) + (o.remake ? ' (' + esc(o.remake.why) + ')' : o.adj ? ' (' + esc(o.adj.why) + ')' : '') + '</p><p>' + esc(o.customer) + ', ' + esc(shortTime(o)) + (o.svc ? ', ' + esc(o.svc) : '') + (o.channel !== 'Counter' ? ', ' + esc(o.channel) : '') + '</p></div>' +
+    '<p>' + esc(itemsText(o)) + (o.remake ? ' (' + esc(o.remake.why) + ')' : o.adj ? ' (' + esc(o.adj.why) + ')' : '') + '</p>' + runNoteLine(o, true) + '<p>' + esc(o.customer) + ', ' + esc(shortTime(o)) + (o.svc ? ', ' + esc(o.svc) : '') + (o.channel !== 'Counter' ? ', ' + esc(o.channel) : '') + '</p></div>' +
     '<div class="row-side"><span class="row-amt">' + n0(o.total) + '</span>' +
     (o.payment === 'Unpaid' && !isRole('waiter') ? '<button type="button" class="btn sm primary" data-act="ask-paid" data-id="' + o.id + '">Paid</button>' : '') +
+    (o.payment !== 'Unpaid' ? runNoteBtn(o) : '') +   /* an unpaid one has it on its Waiting to be paid row */
     '<button type="button" class="btn sm secondary" data-act="reprint" data-id="' + o.id + '">Reprint</button>' +
     (KITCHEN_SLIP ? '<button type="button" class="btn sm secondary" data-act="rekitchen" data-id="' + o.id + '">Kitchen again</button>' : '') +
     (o.remake || o.adj ? '' : '<button type="button" class="btn sm secondary" data-act="remake-ask" data-id="' + o.id + '">Remake</button>' +
@@ -4454,6 +4614,12 @@ function onClick(ev) {
       break;
     case 'pay-later': if (CFG.PAY_LATER_SIMPLE) confirmOrder('Unpaid'); else askAccount(); break;
     case 'pay-now': ui.payNow = true; renderCart(); break;
+    case 'cash-note': if ($('cashGot')) { $('cashGot').value = el.getAttribute('data-v'); cashTyped(); } break;
+    case 'paid-cash-note': if ($('paidCashGot')) { $('paidCashGot').value = el.getAttribute('data-v'); paidCashTyped(); } break;
+    case 'run-note': askRunNote(id); break;
+    case 'run-note-chip': toggleRunNoteChip(el.getAttribute('data-v')); break;
+    case 'run-note-save': saveRunNote(false); break;
+    case 'run-note-clear': saveRunNote(true); break;
     case 'acct-pick':
       var pick = accountById(id); closeModal();
       if (pick) confirmOrder('Unpaid', { acct: pick.id, name: pick.name });
@@ -4702,6 +4868,7 @@ function init() {
   $('searchInput').addEventListener('input', function () { ui.q = this.value; renderTiles(); });
   if ($('custPhone')) $('custPhone').addEventListener('input', phoneTyped);
   if ($('tableNo')) $('tableNo').addEventListener('input', syncOrderTableLbl);
+  if ($('cashGot')) $('cashGot').addEventListener('input', cashTyped);
   setInterval(function () { updateLate(); if (role === 'owner') { renderPass(); if (ui.otab === 'pass' && BACKEND && !syncing) runSync(); } }, 20000);   /* the late badge and the beep work on every tab, not only the kitchen screen */
   bindSeg('chanSeg', function (v) { ui.channel = v; ui.payNow = false; if (SERVICE && $('svcSeg')) { $('svcSeg').classList.toggle('hidden', v === 'Foodpanda'); } renderCart(); });
   if ($('ordersChanSeg')) bindSeg('ordersChanSeg', function (v) { ui.ordersChan = v === 'Foodpanda' ? 'Foodpanda' : 'Counter'; renderOrdersTab(); });

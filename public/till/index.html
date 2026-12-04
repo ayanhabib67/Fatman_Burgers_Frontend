@@ -138,6 +138,16 @@
           <button type="button" data-v="Card">Card</button>
           <button type="button" data-v="Transfer">Transfer</button>
         </div>
+        <div class="cash-in hidden" id="cashIn">
+          <div class="cash-in-row">
+            <label class="cash-in-got" for="cashGot">
+              <span>Cash received</span>
+              <input type="tel" id="cashGot" inputmode="numeric" placeholder="Amount" aria-label="Cash received from the customer" autocomplete="off" maxlength="7">
+            </label>
+            <div class="cash-quick" id="cashQuick" role="group" aria-label="Quick cash amounts"></div>
+          </div>
+          <div class="cash-back hidden" id="cashBack" role="status" aria-live="polite"></div>
+        </div>
         <button type="button" class="btn primary big" data-act="charge" id="chargeBtn">
           <span id="chargeLbl">Charge 0 PKR</span><small>prints the receipt</small>
         </button>
