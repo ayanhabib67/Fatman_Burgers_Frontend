@@ -404,29 +404,7 @@ function load() {
         list.forEach(function (x) { if (!x.iso && x.id > 1e12) x.iso = isoOf(bizDate(new Date(x.id))); });
       });
     }
-    var wipeTok = txt(CFG.WIPE_ORDERS_TOKEN, 40);
-    var wipeKey = 'pos_wipe_orders' + SUF;
-    if (wipeTok && localStorage.getItem(wipeKey) !== wipeTok) {
-      /* Never discard sales that have not reached the server. */
-      var pendingSales = Object.keys(outbox).some(function (k) {
-        return /^(orders|voided|expenses|days|moves):/.test(k);
-      });
-      if (pendingSales) {
-        console.warn('[pos] WIPE_ORDERS_TOKEN ignored: unsynced sales still in outbox');
-      } else {
-        orders = [];
-        voided = [];
-        expenses = [];
-        more.days = [];
-        more.moves = [];
-        closeDraft = null;
-        seq = 0;
-        dirty = false;
-        cursor = 0; /* re-pull recent history from server after intentional wipe */
-        localStorage.setItem(wipeKey, wipeTok);
-        try { localStorage.setItem(KEY, stateBlob()); } catch (e2) {}
-      }
-    }
+    /* No order wipe on load (4 Dec 2026): the live books are never cleared from a till. */
   } catch (e) { storageOK = false; }
 }
 function stateBlob() {
