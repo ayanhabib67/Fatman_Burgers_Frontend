@@ -1,16 +1,37 @@
 name: Deploy Frontend
 
+# CI: every push and pull request is checked (the till's script parses, lint, production build).
+# CD: a push to main deploys to the VPS only if the check passed.
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-frontend
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # a newer push waits for a deploy in progress instead of cutting it off half way
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: The till's script parses
+        run: node --check public/till/app.js
+      - run: npm run lint
+      - name: Production build
+        run: VITE_API_BASE_URL=/api/v1 npm run build
+
   deploy:
+    needs: check
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Deploy over SSH
