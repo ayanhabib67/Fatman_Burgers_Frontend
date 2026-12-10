@@ -108,6 +108,38 @@ input,select{font:inherit;color:inherit}
 .seg.onDark{background:rgba(255,255,255,.18);display:inline-flex}
 .seg.onDark button{color:#fff;padding:8px 20px;white-space:nowrap}
 .seg.onDark button.on{background:#fff;color:var(--espresso)}
+/* Today / This month / an earlier month, on the dark hero */
+.period-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+select.month-pick{width:auto;min-height:52px;border:0;border-radius:14px;padding:8px 38px 8px 18px;font-weight:600;font-size:15px;color:#fff;cursor:pointer;
+  background:rgba(255,255,255,.18) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center;
+  -webkit-appearance:none;appearance:none}
+select.month-pick.on{color:var(--espresso);background-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%232b1a10' stroke-width='2'/%3E%3C/svg%3E")}
+select.month-pick option{color:#2b1a10;background:#fff}
+/* page through long lists, newest first */
+.pager{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:6px;padding:6px 0}
+.pager-l{display:flex;flex-direction:column;align-items:center;font-weight:700;font-size:14px;color:var(--espresso);min-width:120px;text-align:center}
+.pager-l small{font-weight:600;font-size:12px;color:var(--mocha)}
+/* deals the owner makes */
+.modal-card.deal-modal{max-width:580px}
+.dl-parts{display:flex;flex-direction:column;gap:10px}
+.dl-part{background:var(--sky-wash);border-radius:14px;padding:10px}
+.dl-row{display:grid;grid-template-columns:minmax(0,1fr) 76px 44px;gap:8px;align-items:center}
+.dl-row input.dl-q{text-align:center;padding:10px 6px}
+.dl-alt-l{font-size:13px;color:var(--mocha);margin:8px 0 6px}
+.dl-add{align-self:flex-start}
+.dl-sum{line-height:1.6}
+.dl-sum .bad,.dl-sum b.bad{color:var(--danger)}
+.dl-img{display:flex;align-items:flex-start;gap:12px}
+.dl-img img{width:88px;height:88px;border-radius:14px;object-fit:cover;flex:none;background:var(--sky-mist)}
+.dl-img-ctl{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.dl-photo-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dl-photo-acts label.btn{margin:0;cursor:pointer}
+.dl-photo-note{margin:0}
+/* an uploaded photo is shown whole: no zoom, so a poster keeps its edges */
+.tile-ph img.own{transform:none}
+.tile:hover .tile-ph img.own{transform:scale(1.04)}
+.deal-row .deal-thumb{width:64px;height:64px;border-radius:12px;object-fit:cover;flex:none;background:var(--sky-mist)}
+.row.off{opacity:.62}
 
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chips button{min-height:44px;padding:8px 16px;border-radius:999px;background:#fff;font-weight:600;font-size:15px;white-space:nowrap;transition:background .15s,color .15s,box-shadow .15s;box-shadow:inset 0 0 0 1.5px var(--line)}
@@ -874,3 +906,34 @@ label.check input{width:22px;height:22px}
 .run-note-chips button{min-height:38px;padding:6px 12px;font-size:14px}
 .run-note-text{width:100%;min-height:84px;border-radius:12px;border:1.5px solid var(--line);background:#fff;padding:10px 14px;font:inherit;font-size:16px;resize:vertical}
 .run-note-text:focus{outline:none;border-color:var(--espresso)}
+
+/* ---- Waiter tablets and the kitchen printer (10 Dec 2026) ---- */
+.kp-warn{display:inline-flex;align-items:center;gap:6px;background:var(--danger);color:#fff;border-radius:999px;min-height:44px;padding:8px 14px;font-size:14px;font-weight:700;white-space:nowrap;animation:kpPulse 1.6s ease-in-out infinite}
+.kp-warn.hidden{display:none}
+@keyframes kpPulse{50%{opacity:.72}}
+@media (prefers-reduced-motion:reduce){.kp-warn{animation:none}}
+.kp-card{margin-top:18px}
+.wpin-on{color:var(--matcha);font-weight:600;font-size:14px;margin-top:2px}
+.station{position:fixed;inset:0;z-index:60;background:var(--espresso);color:#fff;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:40px 20px}
+.station.hidden{display:none}
+.station-in{width:100%;max-width:640px}
+.station-k{font-family:var(--display);letter-spacing:2px;text-transform:uppercase;color:var(--berry);font-size:18px;margin:0 0 8px}
+.station h1{font-family:var(--display);font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 12px;font-weight:400}
+.station-note{color:rgba(255,255,255,.78);font-size:17px;line-height:1.45;margin:0 0 22px}
+.station-log{display:flex;flex-direction:column;gap:8px;margin-bottom:24px}
+.station-log .hint{color:rgba(255,255,255,.6)}
+.station-row{display:flex;align-items:center;gap:14px;background:rgba(255,255,255,.08);border-radius:14px;padding:12px 16px;font-size:16px}
+.station-row b{font-size:22px;min-width:64px}
+.station-row span{flex:1}
+.station-row small{color:rgba(255,255,255,.6)}
+.station .btn.secondary{background:#fff;color:var(--espresso)}
+.station .btn.quiet{color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.6)}
+body.station-on .toast{background:#fff;color:var(--espresso)}
+/* a waiter's row: name and PIN state on top, the buttons under them, so a narrow card never squeezes the name */
+.row.person{flex-wrap:wrap;align-items:flex-start}
+.row.person .row-main{flex:1 1 180px}
+.row.person .row-side{flex:1 1 100%;justify-content:flex-start}
+/* a waiter's orders page: no Foodpanda switch, and no remake (the till does remakes) */
+body[data-me="waiter"] #ordersChanSeg,body[data-me="waiter"] [data-act="remake-ask"]{display:none!important}
+/* a waiter's order, change or sign-off reaching the till: a bigger notice that stays up longer */
+.toast.loud{font-size:19px;font-weight:800;padding:16px 28px;background:var(--matcha);color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.28)}

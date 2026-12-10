@@ -39,6 +39,7 @@
 
       <div class="seg wide" id="roleSeg" role="group" aria-label="Who is signing in">
         <button type="button" data-role="barista" class="on" aria-pressed="true">Counter</button>
+        <button type="button" data-role="waiter" aria-pressed="false">Waiter</button>
         <button type="button" data-role="owner" aria-pressed="false">Owner</button>
       </div>
 
@@ -74,6 +75,8 @@
     </nav>
     <div class="top-actions">
       <button type="button" class="btn quiet hidden" data-act="who" id="whoBtn">Who is on?</button>
+      <button type="button" class="kp-warn hidden" data-act="kp-info" id="kpWarn">Kitchen printer offline</button>
+      <button type="button" class="kp-warn hidden" data-act="sound-on" id="sndWarn">Waiter bell is off · tap</button>
       <button type="button" class="sync-pill" data-act="sync" id="syncB"><i></i><span>Ready</span></button>
       <button type="button" class="btn quiet" data-act="logout">Lock</button>
     </div>
@@ -313,8 +316,34 @@
           <div id="bsExpList" class="rows"></div>
         </div>
       </div>
+      <div class="card form kp-card hidden" id="kpCard">
+        <span class="field-l">Kitchen printer</span>
+        <p class="hint" id="kpTillNote"></p>
+        <p class="hint">To print the kitchen's slips in the kitchen, open the till on the device that prints to the kitchen printer, sign in with the Counter PIN and tap the button below there. With no PC in the kitchen, that device can be this PC: open the till in a second Chrome profile (its own desktop shortcut) whose printer is the kitchen printer. Not a second window of this profile: that would make this till the kitchen printer too.</p>
+        <div class="btn-row"><button type="button" class="btn secondary" data-act="station-on">Make this the kitchen printer</button></div>
+      </div>
+      <div class="card form kp-card hidden" id="bellCard">
+        <span class="field-l">Waiter bell</span>
+        <p class="hint">This till rings when a waiter sends an order (ding-DING), changes one (high-low) or signs off (four notes up). Keep the PC's volume up. After the page is opened, tap anywhere once so the browser lets it ring.</p>
+        <div class="btn-row"><button type="button" class="btn secondary" data-act="bell-test">Test the waiter bell</button></div>
+      </div>
     </div>
   </section>
+</div>
+
+<!-- ============ KITCHEN PRINTER ============ -->
+<div id="stationScreen" class="station hidden" role="region" aria-labelledby="stationHead">
+  <div class="station-in">
+    <p class="station-k">Kitchen printer</p>
+    <h1 id="stationHead">Printing kitchen slips as orders come in</h1>
+    <p id="stationNote" class="station-note"></p>
+    <div id="stationLog" class="station-log" aria-live="polite"></div>
+    <div class="btn-row">
+      <button type="button" class="btn secondary" data-act="station-test">Print a test slip</button>
+      <button type="button" class="btn quiet" data-act="station-off">Stop being the kitchen printer</button>
+      <button type="button" class="btn quiet" data-act="logout">Lock</button>
+    </div>
+  </div>
 </div>
 
 <!-- ============ OWNER ============ -->
@@ -332,9 +361,12 @@
     </div>
     <div class="owner-main">
       <div>
-        <div class="seg onDark" id="periodSeg" role="group" aria-label="Period">
-          <button type="button" data-v="today" class="on">Today</button>
-          <button type="button" data-v="month">This month</button>
+        <div class="period-row">
+          <div class="seg onDark" id="periodSeg" role="group" aria-label="Period">
+            <button type="button" data-v="today" class="on">Today</button>
+            <button type="button" data-v="month">This month</button>
+          </div>
+          <select id="periodMonth" class="month-pick" aria-label="See an earlier month"></select>
         </div>
         <p class="hero-l">Net profit</p>
         <p class="hero-v"><b id="sNet" class="num">0</b> <span>PKR</span></p>
@@ -348,6 +380,7 @@
     <button type="button" data-otab="pass">Pass <b id="oTabLate" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="accounts">Accounts <b id="oTabOwed" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="days">Close day</button>
+    <button type="button" data-otab="deals">Deals</button>
     <button type="button" data-otab="stock">Stock <b id="oTabLow" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="shelf" id="oTabShelfBtn">Shelf</button>
     <button type="button" data-otab="settings">Settings</button>
@@ -414,10 +447,11 @@
           <button type="submit" class="btn secondary">Add expense</button>
           <p class="hint">Stock is buns, mince, cheese, oil, boxes: things that go into the food. Running costs are repairs, bills and wages. Only running costs come off profit, because each item's making cost already counts the stock.</p>
         </form>
-        <h2 class="h">Expenses <span id="expPeriodLbl" class="soft">today</span></h2>
-        <div id="expList" class="rows"></div>
       </section>
     </div>
+
+    <h2 class="h">Expenses <span id="expPeriodLbl" class="soft">today</span></h2>
+    <div id="expList" class="rows"></div>
 
     <h2 class="h">Unpaid orders, all dates</h2>
     <div id="oUnpaid" class="rows"></div>
@@ -470,6 +504,17 @@
     <div id="closeO" class="close-card card"></div>
     <h2 class="h">Days closed</h2>
     <div id="dayList" class="rows"></div>
+   </div>
+
+   <div id="oDeals" class="hidden">
+    <div class="drawer-card stock-card">
+      <p class="drawer-l">Deals on the menu</p>
+      <p class="drawer-note" id="dealsNote">A deal is a few menu items sold together at one price. It shows on every till under Deals within two minutes; the kitchen slip, the receipt and stock see what is inside.</p>
+    </div>
+    <div class="btn-row stock-acts">
+      <button type="button" class="btn primary" data-act="deal-edit">Make a deal</button>
+    </div>
+    <div id="dealList" class="rows"></div>
    </div>
 
    <div id="oStock" class="hidden">
@@ -548,9 +593,16 @@
 
       <div class="card form">
         <span class="field-l">Waiters</span>
-        <p class="hint">Each waiter with a photo shows as a face to tap on the order form. Photos stay in the books behind the sign-in.</p>
+        <p class="hint">Each waiter with a photo shows as a face to tap on the order form. Give a waiter a tablet PIN and they sign in on a waiter tablet (Waiter on the sign-in screen) to ring their tables' orders; the till takes the money. Photos stay in the books behind the sign-in.</p>
         <div id="peopleList"></div>
         <div class="btn-row"><button type="button" class="btn secondary" data-act="person-add">Add a waiter</button></div>
+      </div>
+
+      <div class="card form hidden" id="kpOwnerCard">
+        <span class="field-l">Kitchen printer</span>
+        <p class="hint" id="kpOwnerNote"></p>
+        <p class="hint">On: kitchen slips print on the device in the kitchen (signed in with the Counter PIN, Till tab, Make this the kitchen printer), and the till prints only the customers' slips. If the kitchen printer goes offline for 2 minutes, the till prints the kitchen slips until it is back.</p>
+        <div class="btn-row"><button type="button" class="btn secondary" data-act="kitchen-toggle" id="kpToggle">Turn the kitchen printer on</button></div>
       </div>
 
       <div class="card form">
