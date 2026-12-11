@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 let pushToast = () => {};
 
 export function toast(message, tone = 'ok') {
-  pushToast({ message, tone, id: Date.now() });
+  pushToast({ message, tone, id: `${Date.now()}-${Math.random()}` });
 }
 
 export function ToastHost() {
@@ -11,26 +11,19 @@ export function ToastHost() {
 
   useEffect(() => {
     pushToast = (item) => {
-      setItems((prev) => [...prev, item]);
+      setItems((prev) => [...prev.slice(-2), item]);
       setTimeout(() => {
         setItems((prev) => prev.filter((x) => x.id !== item.id));
-      }, 3200);
+      }, item.tone === 'error' ? 4200 : 2800);
     };
   }, []);
 
   if (!items.length) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
+    <div className="toast-host" role="status" aria-live="polite">
       {items.map((item) => (
-        <div
-          key={item.id}
-          className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm shadow"
-          style={{
-            borderColor:
-              item.tone === 'error' ? 'var(--color-danger)' : 'var(--color-border)',
-          }}
-        >
+        <div key={item.id} className={`toast${item.tone === 'error' ? ' error' : ''}`}>
           {item.message}
         </div>
       ))}

@@ -1,78 +1,37 @@
 /**
- * Frontend module registry (modular monolith).
- * POS till remains at /till/ (static). React shell hosts HR + future modules.
- * Nav groups mirror GuStaff: People / Attendance.
+ * HR portal navigation. Kept short on purpose: four big tabs, the rest under "More".
+ * POS till stays at /till/ (static).
  */
-export const moduleNavGroups = [
-  {
-    key: 'root',
-    label: null,
-    roles: ['admin', 'employee'],
-    items: [{ key: 'hr-home', label: 'Dashboard', path: '/hr', roles: ['admin', 'employee'] }],
-  },
-  {
-    key: 'people',
-    label: 'People',
-    roles: ['admin', 'employee'],
-    items: [
-      { key: 'hr-staff', label: 'Staff board', path: '/hr/staff', roles: ['admin', 'employee'] },
-      { key: 'hr-directory', label: 'Employee Directory', path: '/hr/directory', roles: ['admin'] },
-    ],
-  },
-  {
-    key: 'attendance',
-    label: 'Attendance',
-    roles: ['admin', 'employee'],
-    items: [
-      { key: 'hr-attendance', label: 'Attendance', path: '/hr/attendance', roles: ['admin', 'employee'] },
-      { key: 'hr-overtime', label: 'Overtime', path: '/hr/overtime', roles: ['admin', 'employee'] },
-      { key: 'hr-leave', label: 'Leave & Approvals', path: '/hr/leave', roles: ['admin', 'employee'] },
-      { key: 'hr-logs', label: 'Punch logs', path: '/hr/logs', roles: ['admin'] },
-      { key: 'hr-devices', label: 'Gate & Devices', path: '/hr/devices', roles: ['admin'] },
-      { key: 'hr-corrections', label: 'Attendance Corrections', path: '/hr/corrections', roles: ['admin', 'employee'] },
-      { key: 'hr-shifts', label: 'Shifts', path: '/hr/shifts', roles: ['admin'] },
-    ],
-  },
-  {
-    key: 'other',
-    label: null,
-    roles: ['admin', 'employee', 'pos'],
-    items: [
-      {
-        key: 'pos-till',
-        label: 'POS Till',
-        path: '/till/',
-        external: true,
-        roles: ['admin', 'employee', 'pos'],
-      },
-    ],
-  },
+export const TILL_URL = '/till/';
+
+const ALL = ['admin', 'employee'];
+
+export const mainNav = [
+  { key: 'home', label: 'Home', path: '/hr', end: true, roles: ALL },
+  { key: 'staff', label: 'Staff', path: '/hr/directory', roles: ['admin'] },
+  { key: 'attendance', label: 'Attendance', path: '/hr/attendance', end: true, roles: ['admin'] },
+  { key: 'timesheets', label: 'Timesheets', path: '/hr/timesheets', roles: ['admin'] },
+  // Staff who sign in see their own month instead
+  { key: 'mine', label: 'My timesheet', path: '/hr/timesheets/me', roles: ['employee'] },
+  { key: 'leave-me', label: 'Leave', path: '/hr/leave', roles: ['employee'] },
 ];
 
-export const moduleNav = moduleNavGroups.flatMap((g) => g.items);
+export const moreNav = [
+  { key: 'leave', label: 'Leave & approvals', path: '/hr/leave', roles: ['admin'] },
+  { key: 'overtime', label: 'Overtime', path: '/hr/overtime', roles: ALL },
+  { key: 'corrections', label: 'Attendance corrections', path: '/hr/corrections', roles: ALL },
+  { key: 'board', label: 'Who is in (live board)', path: '/hr/staff', roles: ALL },
+  { key: 'logs', label: 'Punch logs', path: '/hr/logs', roles: ['admin'] },
+  { key: 'devices', label: 'Gate machines', path: '/hr/devices', roles: ['admin'] },
+  { key: 'shifts', label: 'Shifts', path: '/hr/shifts', roles: ['admin'] },
+  { key: 'till', label: 'Open POS till', path: TILL_URL, external: true, roles: ALL },
+];
 
-export function navGroupsForRole(role) {
-  const r = role || 'employee';
-  return moduleNavGroups
-    .map((g) => ({
-      ...g,
-      items: (g.items || []).filter((i) => !i.roles || i.roles.includes(r)),
-    }))
-    .filter((g) => (!g.roles || g.roles.includes(r)) && g.items.length > 0);
-}
+const forRole = (items, role) => items.filter((i) => i.roles.includes(role || 'employee'));
 
-export const TILL_URL = '/till/';
+export const mainNavFor = (role) => forRole(mainNav, role);
+export const moreNavFor = (role) => forRole(moreNav, role);
 
 export function isPosOnly(role) {
   return role === 'pos';
-}
-
-export function getModuleMetaByPath(pathname) {
-  if (pathname === '/hr' || pathname === '/hr/') {
-    return moduleNav.find((item) => item.path === '/hr');
-  }
-  return (
-    moduleNav.find((item) => item.path !== '/hr' && pathname.startsWith(item.path)) ||
-    moduleNav[0]
-  );
 }

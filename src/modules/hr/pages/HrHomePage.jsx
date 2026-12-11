@@ -3,347 +3,264 @@ import { Link } from 'react-router-dom';
 import { hrClient } from '@/shared/api/hrClient';
 import { useHrAuth } from '@/shared/hr/HrAuthContext';
 import { toast } from '@/shared/components/Toast';
+import { Avatar, CountUp, Empty, fmtTime } from '@/shared/components/ui';
+import { fmtDay, todayYmd } from '@/modules/hr/lib/attendance';
 
-function nowLabel() {
-  try {
-    return new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Karachi',
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-    }).format(new Date());
-  } catch {
-    return new Date().toLocaleString();
-  }
+function karachiNow() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Karachi',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  }).formatToParts(new Date());
+  const get = (t) => parts.find((p) => p.type === t)?.value || '';
+  return { hm: `${get('hour')}:${get('minute')}`, s: get('second'), ap: get('dayPeriod').toUpperCase() };
+}
+
+function greeting() {
+  const h = Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: 'numeric', hour12: false }).format(
+      new Date()
+    )
+  );
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+const CHIP_ORDER = { Inside: 0, 'On leave': 1, Out: 2, 'Off day': 3 };
+
+function Tile({ to, tone, value, label, suffix, i }) {
+  return (
+    <Link to={to} className={`tile rise tone-${tone}`} style={{ '--i': i }}>
+      <span className="tile-n">
+        <CountUp value={value} />
+        {suffix ? <small>{suffix}</small> : null}
+      </span>
+      <span className="tile-l">{label}</span>
+    </Link>
+  );
 }
 
 export default function HrHomePage() {
   const { user } = useHrAuth();
+  const isAdmin = user?.hrRole === 'admin';
   const [dash, setDash] = useState(null);
-  const [clock, setClock] = useState(nowLabel);
+  const [presence, setPresence] = useState(null);
+  const [lateToday, setLateToday] = useState(0);
+  const [clock, setClock] = useState(karachiNow);
+  const today = todayYmd();
 
   useEffect(() => {
     hrClient
       .get('/dashboard')
       .then((res) => setDash(res.data))
       .catch((err) => toast(err.message, 'error'));
-  }, []);
+    if (isAdmin) {
+      hrClient
+        .get('/presence')
+        .then((res) => setPresence(res.data))
+        .catch(() => setPresence({ cards: [] }));
+      hrClient
+        .get(`/attendance?workDate=${today}&limit=500`)
+        .then((res) => setLateToday((res.data || []).filter((d) => d.lateMinutes > 0).length))
+        .catch(() => {});
+    }
+  }, [isAdmin, today]);
 
   useEffect(() => {
-    const id = setInterval(() => setClock(nowLabel()), 1000);
+    const id = setInterval(() => setClock(karachiNow()), 1000);
     return () => clearInterval(id);
   }, []);
 
   const kpis = dash?.kpis || {};
-  const inside = kpis.inside ?? 0;
-  const outside = Math.max((kpis.activeEmployees ?? 0) - inside, 0);
-  const gateRoll = (kpis.activeEmployees ?? inside + outside) || 0;
-  const insidePct = gateRoll ? Math.round((inside / gateRoll) * 100) : 0;
-  const outsidePct = gateRoll ? Math.max(100 - insidePct, 0) : 0;
+  const pendingLeave = (kpis.pendingHod || 0) + (kpis.pendingHr || 0);
+  const firstName = (dash?.header?.welcome || user?.displayName || '').split(' ')[0];
 
-  const leaveMix = useMemo(() => {
-    const pending = (kpis.pendingHod || 0) + (kpis.pendingHr || 0);
-    const approved = dash?.monthSummary?.leave ?? 0;
-    const total = Math.max(pending + approved, 1);
-    return {
-      pending,
-      approved,
-      pendingPct: Math.round((pending / total) * 100),
-      approvedPct: Math.round((approved / total) * 100),
-      total: pending + approved,
-    };
-  }, [kpis, dash]);
-
-  const welcomeName = dash?.header?.welcome || user?.displayName || 'there';
-  const role = dash?.header?.role || user?.hrRole || 'Staff';
+  const people = useMemo(
+    () =>
+      [...(presence?.cards || [])].sort(
+        (a, b) => (CHIP_ORDER[a.chip] ?? 9) - (CHIP_ORDER[b.chip] ?? 9) || a.displayName.localeCompare(b.displayName)
+      ),
+    [presence]
+  );
 
   return (
-    <section className="space-y-4 animate-fade-in">
-      <div className="hr-banner">
-        <div>
-          <h2>Welcome, {welcomeName}</h2>
-          <div className="bstrap">One-window solution to your HR needs.</div>
-          <div className="bsub">
-            <span className="role-tag p-gold">{role}</span>
-            <span>·</span>
-            <span>{clock}</span>
-            {dash?.attendanceMonth ? (
-              <>
-                <span>·</span>
-                <span>
-                  Month {dash.attendanceMonth.key} ({dash.attendanceMonth.start} →{' '}
-                  {dash.attendanceMonth.end})
-                </span>
-              </>
-            ) : null}
-          </div>
-          {dash?.onProbation && (
-            <p className="mt-2 text-sm text-amber-100">
-              On probation — leave balance hidden until probation ends.
+    <section className="stack">
+      <div className="hero rise">
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <p className="hero-kicker">{fmtDay(today, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+            <h1 className="hero-title">
+              {greeting()},<br />
+              {firstName || 'there'}
+            </h1>
+            <p className="hero-sub">
+              {isAdmin
+                ? `${kpis.inside ?? 0} of ${kpis.activeEmployees ?? 0} staff are in right now.`
+                : `You have ${dash?.leaveBalance?.remaining ?? '–'} leave days left.`}
             </p>
-          )}
-          {!dash?.onProbation && dash?.leaveBalance && (
-            <p className="mt-2 text-sm text-white/90">
-              Leave remaining:{' '}
-              <strong>
-                {dash.leaveBalance.remaining}/{dash.leaveBalance.entitlement}
-              </strong>
-            </p>
-          )}
-        </div>
-        <div className="actions">
-          <Link to="/hr/directory" className="btn-on-banner">
-            Directory
-          </Link>
-          <Link to="/hr/leave" className="btn-on-banner outline">
-            + Apply for Leave
-          </Link>
-          <Link to="/hr/staff" className="btn-on-banner gold">
-            Staff board
-          </Link>
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Link to="/hr/leave" className="kpi-card hover:border-[var(--color-gold)]">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="kpi-value">{(kpis.pendingHod || 0) + (kpis.pendingHr || 0)}</p>
-              <p className="kpi-label">Pending leave</p>
-            </div>
-            <span className="kpi-icon" style={{ background: '#f5e6c8' }}>
-              ⚡
-            </span>
           </div>
-        </Link>
-        {kpis.activeEmployees != null && (
-          <Link to="/hr/directory" className="kpi-card hover:border-[var(--color-teal)]">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="kpi-value">{kpis.activeEmployees}</p>
-                <p className="kpi-label">Employees</p>
-              </div>
-              <span className="kpi-icon" style={{ background: '#d8f0e8' }}>
-                👥
-              </span>
-            </div>
-          </Link>
-        )}
-        <Link to="/hr/staff" className="kpi-card hover:border-[var(--color-teal)]">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="kpi-value">{kpis.inside ?? '—'}</p>
-              <p className="kpi-label">Inside now</p>
-            </div>
-            <span className="kpi-icon" style={{ background: '#dceaf8' }}>
-              ✓
-            </span>
-          </div>
-        </Link>
-        <div className="kpi-card">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="kpi-value">{outside || '—'}</p>
-              <p className="kpi-label">Outside now</p>
-            </div>
-            <span className="kpi-icon" style={{ background: '#fde3e3' }}>
-              ↗
-            </span>
+          <div className="hero-clock" aria-label="Time now">
+            {clock.hm}
+            <small>
+              :{clock.s} {clock.ap}
+            </small>
           </div>
         </div>
-      </div>
-
-      <div className="flex items-center justify-between">
-        <p className="section-h mb-0">Overview</p>
-        <p className="text-sm text-[var(--color-muted)]">
-          {dash?.attendanceMonth?.key || 'Current month'}
-        </p>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="page-card">
-          <h4 className="font-semibold text-[var(--color-ink)]">On site now</h4>
-          <div className="mt-4 flex items-center gap-6">
-            <div
-              className="relative h-28 w-28 shrink-0 rounded-full"
-              style={{
-                background: `conic-gradient(var(--color-teal) 0 ${insidePct}%, var(--color-gold) ${insidePct}% 100%)`,
-              }}
-            >
-              <div className="absolute inset-[10px] flex flex-col items-center justify-center rounded-full bg-white text-center">
-                <span className="text-lg font-bold text-[var(--color-ink)]">{insidePct}%</span>
-                <span className="text-[10px] text-[var(--color-muted)]">inside</span>
-              </div>
-            </div>
-            <ul className="space-y-2 text-sm">
-              <li className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-teal)]" />
-                Inside <strong className="ml-1">{inside}</strong>
-                <span className="text-[var(--color-muted)]">({insidePct}%)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-gold)]" />
-                Outside <strong className="ml-1">{outside}</strong>
-                <span className="text-[var(--color-muted)]">({outsidePct}%)</span>
-              </li>
-              <li className="pt-1 text-[var(--color-muted)]">
-                Gate roll <strong className="text-[var(--color-ink)]">{gateRoll}</strong>
-              </li>
-            </ul>
-          </div>
-          {dash?.todayCard && (
-            <p className="mt-4 border-t border-[var(--color-line)] pt-3 text-sm text-[var(--color-muted)]">
-              You today · {dash.todayCard.status || '—'} · In {dash.todayCard.timeIn || '—'} · Out{' '}
-              {dash.todayCard.timeOut || '—'}
-            </p>
-          )}
-        </div>
-
-        <div className="page-card">
-          <div className="flex items-center justify-between">
-            <h4 className="font-semibold text-[var(--color-ink)]">Leave this month</h4>
-            <Link to="/hr/leave" className="text-sm font-semibold text-[var(--color-teal)]">
-              Leave
-            </Link>
-          </div>
-          <p className="mt-1 text-sm text-[var(--color-muted)]">{leaveMix.total} requests</p>
-          <div className="mt-4 h-3 overflow-hidden rounded-full bg-[var(--color-surface-2)]">
-            <div className="flex h-full w-full">
-              <div
-                style={{
-                  width: `${leaveMix.pendingPct}%`,
-                  background: 'var(--color-blue, #1565c0)',
-                }}
-              />
-              <div
-                style={{
-                  width: `${leaveMix.approvedPct}%`,
-                  background: 'var(--color-green)',
-                }}
-              />
-            </div>
-          </div>
-          <ul className="mt-3 space-y-1.5 text-sm">
-            <li>
-              With HR/HOD <strong>{leaveMix.pending}</strong>{' '}
-              <span className="text-[var(--color-muted)]">({leaveMix.pendingPct}%)</span>
-            </li>
-            <li>
-              On leave (month) <strong>{leaveMix.approved}</strong>{' '}
-              <span className="text-[var(--color-muted)]">({leaveMix.approvedPct}%)</span>
-            </li>
-          </ul>
-          {dash?.monthSummary && (
-            <p className="mt-4 border-t border-[var(--color-line)] pt-3 text-sm text-[var(--color-muted)]">
-              Present {dash.monthSummary.present} · Late {dash.monthSummary.late} · Absent{' '}
-              {dash.monthSummary.absent}
-            </p>
+        <div className="mt-6 flex flex-wrap gap-2.5">
+          {isAdmin ? (
+            <>
+              <Link to="/hr/directory/new" className="btn-on-banner">
+                + Add staff
+              </Link>
+              <Link to="/hr/attendance" className="btn-on-banner gold">
+                Today’s attendance
+              </Link>
+              <Link to="/hr/timesheets" className="btn-on-banner outline">
+                Timesheets
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link to="/hr/leave" className="btn-on-banner">
+                Apply for leave
+              </Link>
+              <Link to="/hr/timesheets/me" className="btn-on-banner outline">
+                My timesheet
+              </Link>
+            </>
           )}
         </div>
       </div>
 
-      {!!dash?.lateWatch?.length && (
-        <div className="page-card">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-semibold">Late this month</h4>
-            <p className="text-sm text-[var(--color-muted)]">
-              3 or more lates
-              {dash?.attendanceMonth
-                ? ` · ${dash.attendanceMonth.start} → ${dash.attendanceMonth.end}`
-                : ''}
-            </p>
-          </div>
-          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-            {dash.lateWatch.map((row, i) => (
-              <li
-                key={i}
-                className="flex items-center justify-between gap-3 rounded-xl border border-[var(--color-line)] px-3 py-2"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-sm">
-                    {row.employee?.displayName || '—'}
-                  </p>
-                  <p className="truncate text-xs text-[var(--color-muted)]">
-                    {row.employee?.department?.name || '—'}
-                  </p>
-                </div>
-                <span className="text-sm font-bold text-[var(--color-red)]">{row.count}</span>
-              </li>
-            ))}
-          </ul>
+      {isAdmin ? (
+        <div className="tiles">
+          <Tile i={1} to="/hr/directory" tone="ink" value={kpis.activeEmployees ?? 0} label="Staff" />
+          <Tile i={2} to="/hr/attendance" tone="green" value={kpis.inside ?? 0} label="In right now" />
+          <Tile i={3} to="/hr/attendance" tone="amber" value={lateToday} label="Late today" />
+          <Tile i={4} to="/hr/leave" tone="blue" value={pendingLeave} label="Leave to approve" />
+        </div>
+      ) : (
+        <div className="tiles">
+          <Tile
+            i={1}
+            to="/hr/leave"
+            tone="blue"
+            value={dash?.leaveBalance?.remaining ?? 0}
+            suffix={`/ ${dash?.leaveBalance?.entitlement ?? 0}`}
+            label="Leave left"
+          />
+          <Tile i={2} to="/hr/timesheets/me" tone="green" value={dash?.monthSummary?.present ?? 0} label="Days present" />
+          <Tile i={3} to="/hr/timesheets/me" tone="amber" value={dash?.monthSummary?.late ?? 0} label="Late" />
+          <Tile i={4} to="/hr/timesheets/me" tone="red" value={dash?.monthSummary?.absent ?? 0} label="Absent" />
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="page-card">
-          <div className="flex items-center justify-between">
-            <h4 className="font-semibold">Pending approvals</h4>
-            <Link to="/hr/leave" className="text-sm font-semibold text-[var(--color-teal)]">
-              Review
+      {isAdmin ? (
+        <div className="grid gap-[22px] lg:grid-cols-[1.6fr_1fr]">
+          <div className="page-card rise" style={{ '--i': 5 }}>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h3 className="section-h m-0 flex items-center gap-2">
+                <span className="live-dot" /> Right now
+              </h3>
+              <Link to="/hr/staff" className="text-sm font-bold underline-offset-4 hover:underline">
+                Live board →
+              </Link>
+            </div>
+            {!presence ? (
+              <div className="grid gap-2">
+                {[0, 1, 2].map((k) => (
+                  <div key={k} className="skeleton h-14" />
+                ))}
+              </div>
+            ) : people.length === 0 ? (
+              <Empty title="No staff yet" hint="Add your first person to start tracking time.">
+                <Link to="/hr/directory/new" className="btn-primary mt-2">
+                  + Add staff
+                </Link>
+              </Empty>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {people.map((p) => (
+                  <Link
+                    key={p._id}
+                    to={`/hr/timesheets/${p._id}`}
+                    className="flex items-center gap-3 rounded-2xl px-3 py-2.5 transition hover:bg-[var(--mustard-mist)]"
+                  >
+                    <Avatar name={p.displayName} src={p.photoUrl} size={42} dim={p.chip !== 'Inside'} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-extrabold">{p.displayName}</p>
+                      <p className="text-[13px] text-[var(--color-muted)]">
+                        {p.chip === 'Inside' && p.day?.timeIn ? `In since ${fmtTime(p.day.timeIn)}` : p.chip}
+                      </p>
+                    </div>
+                    {p.chip === 'Inside' ? <span className="live-dot" /> : null}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="page-card rise" style={{ '--i': 6 }}>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h3 className="section-h m-0">Leave to approve</h3>
+              <Link to="/hr/leave" className="text-sm font-bold underline-offset-4 hover:underline">
+                Open →
+              </Link>
+            </div>
+            {(dash?.pendingApprovals || []).length === 0 ? (
+              <Empty title="All clear" hint="Nothing is waiting for you." />
+            ) : (
+              <div className="grid gap-2">
+                {dash.pendingApprovals.slice(0, 6).map((row) => (
+                  <Link
+                    key={row._id}
+                    to="/hr/leave"
+                    className="flex items-center gap-3 rounded-2xl px-3 py-2.5 transition hover:bg-[var(--mustard-mist)]"
+                  >
+                    <Avatar name={row.employee?.displayName} size={38} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-extrabold">{row.employee?.displayName || '—'}</p>
+                      <p className="text-[13px] capitalize text-[var(--color-muted)]">
+                        {row.leaveType} · {row.fromDate ? fmtDay(row.fromDate, { day: 'numeric', month: 'short' }) : ''}
+                        {row.toDate && row.toDate !== row.fromDate
+                          ? ` – ${fmtDay(row.toDate, { day: 'numeric', month: 'short' })}`
+                          : ''}
+                      </p>
+                    </div>
+                    <span className="pill p-gold">{row.days || 1}d</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="page-card rise" style={{ '--i': 5 }}>
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="section-h m-0">My leave requests</h3>
+            <Link to="/hr/leave" className="text-sm font-bold hover:underline">
+              Open →
             </Link>
           </div>
-          <ul className="mt-3 space-y-2 text-sm">
-            {(dash?.pendingApprovals || []).slice(0, 8).map((row) => (
-              <li
-                key={row._id}
-                className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] pb-2"
-              >
-                <span>
-                  {row.employee?.displayName} · {row.leaveType}
-                </span>
-                <span className="text-xs text-[var(--color-muted)]">{row.status}</span>
-              </li>
-            ))}
-            {!dash?.pendingApprovals?.length && (
-              <li className="text-[var(--color-muted)]">Nothing waiting on you.</li>
-            )}
-          </ul>
-        </div>
-
-        <div className="page-card">
-          <h4 className="font-semibold">My requests</h4>
-          <ul className="mt-3 space-y-2 text-sm">
-            {(dash?.myRequests || []).slice(0, 8).map((row) => (
-              <li
-                key={row._id}
-                className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] pb-2"
-              >
-                <span>
-                  {row.leaveType} · {row.fromDate}
-                </span>
-                <span className="text-xs text-[var(--color-muted)]">{row.status}</span>
-              </li>
-            ))}
-            {!dash?.myRequests?.length && (
-              <li className="text-[var(--color-muted)]">No requests yet.</li>
-            )}
-          </ul>
-        </div>
-      </div>
-
-      <div className="page-card">
-        <h4 className="font-semibold">Activity feed</h4>
-        <ul className="mt-3 space-y-2 text-sm">
-          {(dash?.activity || []).slice(0, 10).map((row) => (
-            <li key={row._id} className="border-b border-[var(--color-line)] pb-2">
-              <span className="font-medium">{row.action}</span>
-              {row.employeeName ? ` · ${row.employeeName}` : ''}
-              {row.comment ? ` — ${row.comment}` : ''}
-              <div className="text-xs text-[var(--color-muted)]">
-                {row.actorName} · {new Date(row.createdAt).toLocaleString()}
-              </div>
-            </li>
-          ))}
-          {!dash?.activity?.length && (
-            <li className="text-[var(--color-muted)]">No recent leave activity.</li>
+          {(dash?.myRequests || []).length === 0 ? (
+            <Empty title="No requests" hint="Your leave requests will show here." />
+          ) : (
+            <div className="grid gap-2">
+              {dash.myRequests.slice(0, 6).map((row) => (
+                <div key={row._id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#f8f4e8] px-4 py-3">
+                  <span className="font-bold capitalize">
+                    {row.leaveType} · {row.fromDate ? fmtDay(row.fromDate, { day: 'numeric', month: 'short' }) : ''}
+                  </span>
+                  <span className="pill p-grey">{String(row.status || '').replace(/_/g, ' ')}</span>
+                </div>
+              ))}
+            </div>
           )}
-        </ul>
-      </div>
+        </div>
+      )}
     </section>
   );
 }

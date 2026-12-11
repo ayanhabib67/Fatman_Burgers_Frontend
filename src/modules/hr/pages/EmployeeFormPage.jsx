@@ -2,52 +2,39 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { hrClient } from '@/shared/api/hrClient';
 import { toast } from '@/shared/components/Toast';
-import PageHead from '@/shared/components/PageHead';
+import { initials } from '@/shared/components/ui';
+import { offWeekdays } from '@/modules/hr/lib/attendance';
 
-const ROLES = ['employee', 'admin', 'pos'];
-const WEEKDAYS = [
-  ['0', 'Sun'],
-  ['1', 'Mon'],
-  ['2', 'Tue'],
-  ['3', 'Wed'],
-  ['4', 'Thu'],
-  ['5', 'Fri'],
-  ['6', 'Sat'],
-];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const blank = {
-  firstName: '',
-  middleName: '',
-  lastName: '',
-  displayName: '',
+  name: '',
   employeeNumber: '',
+  zkUserPin: '',
+  dutyStart: '',
+  dutyEnd: '',
+  daysOff: [0],
+  photoUrl: '',
   designation: '',
   departmentId: '',
-  hrRole: 'employee',
-  workEmail: '',
   phone: '',
-  gender: '',
   cnic: '',
-  photoUrl: '',
   joiningDate: '',
   dateOfBirth: '',
-  status: 'active',
-  zkUserPin: '',
-  shiftId: '',
-  dutyStart: '09:00',
-  dutyEnd: '17:00',
-  leaveEntitlement: 30,
-  leaveRemaining: 30,
-  probationEndedOn: '',
+  workEmail: '',
   portalPassword: '',
-  weeklyRoster: [],
+  hrRole: 'employee',
+  leaveEntitlement: '',
+  leaveRemaining: '',
+  status: 'active',
 };
 
-function Field({ label, children, className = '' }) {
+function Field({ label, hint, className = '', children }) {
   return (
-    <label className={`block text-sm ${className}`}>
+    <label className={`block ${className}`}>
       <span className="field-label">{label}</span>
       {children}
+      {hint ? <span className="field-hint">{hint}</span> : null}
     </label>
   );
 }
@@ -58,16 +45,13 @@ function readImageAsDataUrl(file, maxSize = 480) {
     reader.onerror = () => reject(new Error('Could not read photo'));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image'));
+      img.onerror = () => reject(new Error('That file is not a photo'));
       img.onload = () => {
         const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
         const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
         resolve(canvas.toDataURL('image/jpeg', 0.82));
       };
       img.src = String(reader.result);
@@ -76,39 +60,31 @@ function readImageAsDataUrl(file, maxSize = 480) {
   });
 }
 
-function rosterForDay(roster, day) {
-  return (
-    (roster || []).find((r) => String(r.weekday) === day) || {
-      weekday: Number(day),
-      off: false,
-      start: '',
-      end: '',
-    }
-  );
-}
-
 export default function EmployeeFormPage() {
   const { id } = useParams();
   const isNew = !id || id === 'new';
   const navigate = useNavigate();
   const fileRef = useRef(null);
   const [form, setForm] = useState(blank);
+  const [original, setOriginal] = useState(null);
+  const [nextId, setNextId] = useState('');
   const [departments, setDepartments] = useState([]);
-  const [shifts, setShifts] = useState([]);
+  const [more, setMore] = useState(false);
+  const [history, setHistory] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(isNew);
 
   useEffect(() => {
-    Promise.all([
-      hrClient.get('/departments?activeOnly=true'),
-      hrClient.get('/shifts?activeOnly=true'),
-      isNew ? hrClient.get('/employees/next-number') : Promise.resolve(null),
-    ]).then(([deps, sh, next]) => {
-      setDepartments(deps.data || []);
-      setShifts(sh.data || []);
-      if (next?.data?.preview) {
-        setForm((f) => ({ ...f, employeeNumber: next.data.preview }));
-      }
-    });
+    hrClient
+      .get('/departments?activeOnly=true')
+      .then((res) => setDepartments(res.data || []))
+      .catch(() => {});
+    if (isNew) {
+      hrClient
+        .get('/employees/next-number')
+        .then((res) => setNextId(res.data?.preview || ''))
+        .catch(() => {});
+    }
   }, [isNew]);
 
   useEffect(() => {
@@ -117,424 +93,435 @@ export default function EmployeeFormPage() {
       .get(`/employees/${id}`)
       .then((res) => {
         const e = res.data;
+        setOriginal(e);
         setForm({
           ...blank,
-          ...e,
+          name: e.displayName || '',
+          employeeNumber: e.employeeNumber || '',
+          zkUserPin: e.zkUserPin && e.zkUserPin !== e.employeeNumber ? e.zkUserPin : '',
+          dutyStart: (e.dutyStart || '').slice(0, 5),
+          dutyEnd: (e.dutyEnd || '').slice(0, 5),
+          daysOff: offWeekdays(e),
+          photoUrl: e.photoUrl || '',
+          designation: e.designation || '',
           departmentId: e.department?._id || e.department || '',
-          shiftId: e.shift?._id || e.shift || '',
+          phone: e.phone || '',
+          cnic: e.cnic || '',
+          joiningDate: e.joiningDate || '',
+          dateOfBirth: e.dateOfBirth || '',
           workEmail: e.workEmail || '',
-          probationEndedOn: e.probationEndedOn || '',
-          weeklyRoster: e.weeklyRoster || [],
-          portalPassword: '',
-          dutyStart: (e.dutyStart || '09:00').slice(0, 5),
-          dutyEnd: (e.dutyEnd || '17:00').slice(0, 5),
+          hrRole: e.hrRole || 'employee',
+          leaveEntitlement: e.leaveEntitlement ?? '',
+          leaveRemaining: e.leaveRemaining ?? '',
+          status: e.status || 'active',
         });
+        setReady(true);
       })
       .catch((err) => toast(err.message, 'error'));
   }, [id, isNew]);
 
-  const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
-  const onShiftChange = (shiftId) => {
-    const shift = shifts.find((s) => s._id === shiftId);
+  const toggleDay = (wd) =>
     setForm((f) => ({
       ...f,
-      shiftId,
-      dutyStart: (shift?.dutyStart || f.dutyStart || '09:00').slice(0, 5),
-      dutyEnd: (shift?.dutyEnd || f.dutyEnd || '17:00').slice(0, 5),
+      daysOff: f.daysOff.includes(wd) ? f.daysOff.filter((d) => d !== wd) : [...f.daysOff, wd],
     }));
-  };
-
-  const setRosterDay = (day, patch) => {
-    const current = rosterForDay(form.weeklyRoster, day);
-    const next = (form.weeklyRoster || []).filter((r) => String(r.weekday) !== day);
-    next.push({ ...current, weekday: Number(day), ...patch });
-    setField('weeklyRoster', next);
-  };
 
   const onPhotoPick = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast('Please choose an image file', 'error');
-      return;
-    }
-    if (file.size > 8 * 1024 * 1024) {
-      toast('Photo too large (max 8MB)', 'error');
-      return;
-    }
+    if (!file.type.startsWith('image/')) return toast('Please choose a photo', 'error');
+    if (file.size > 8 * 1024 * 1024) return toast('Photo is too big (8 MB max)', 'error');
     try {
-      const dataUrl = await readImageAsDataUrl(file);
-      setField('photoUrl', dataUrl);
-      toast('Photo added');
+      set('photoUrl', await readImageAsDataUrl(file));
     } catch (err) {
-      toast(err.message || 'Photo failed', 'error');
+      toast(err.message, 'error');
     }
+    return undefined;
+  };
+
+  const openHistory = async () => {
+    if (history) return setHistory(null);
+    try {
+      const res = await hrClient.get(`/employees/${id}/audit`);
+      setHistory(res.data || []);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    return undefined;
   };
 
   const onSubmit = async (e) => {
     e.preventDefault();
+    const name = form.name.trim().replace(/\s+/g, ' ');
+    if (!name) return toast('Enter a name', 'error');
+    if (Boolean(form.dutyStart) !== Boolean(form.dutyEnd)) {
+      return toast('Give both duty times, or leave both empty', 'error');
+    }
+
+    // Keep any custom day times from before; just set which days are off.
+    const oldRoster = original?.weeklyRoster || [];
+    const weeklyRoster = DAYS.map((_, wd) => {
+      const old = oldRoster.find((r) => Number(r.weekday) === wd) || {};
+      return {
+        weekday: wd,
+        off: form.daysOff.includes(wd),
+        start: old.start || null,
+        end: old.end || null,
+      };
+    });
+
+    const num = (v) => (v === '' || v == null ? undefined : Number(v));
+    const payload = {
+      displayName: name,
+      zkUserPin: form.zkUserPin.trim(),
+      dutyStart: form.dutyStart || undefined,
+      dutyEnd: form.dutyEnd || undefined,
+      weeklyRoster,
+      photoUrl: form.photoUrl,
+      designation: form.designation.trim(),
+      departmentId: form.departmentId,
+      phone: form.phone.trim(),
+      cnic: form.cnic.trim(),
+      joiningDate: form.joiningDate || null,
+      dateOfBirth: form.dateOfBirth || null,
+      workEmail: form.workEmail.trim(),
+      hrRole: form.hrRole,
+      leaveEntitlement: num(form.leaveEntitlement),
+      leaveRemaining: num(form.leaveRemaining),
+    };
+    if (form.portalPassword) payload.portalPassword = form.portalPassword;
+
     setBusy(true);
     try {
-      const payload = {
-        ...form,
-        displayName:
-          form.displayName ||
-          [form.firstName, form.middleName, form.lastName].filter(Boolean).join(' '),
-      };
       if (isNew) {
-        const res = await hrClient.post('/employees', payload);
-        toast('Employee created');
-        navigate(`/hr/directory/${res.data._id}`);
+        payload.employeeNumber = form.employeeNumber.trim();
+        await hrClient.post('/employees', payload);
+        toast(`${name} added`);
       } else {
         await hrClient.patch(`/employees/${id}`, payload);
-        toast('Employee updated');
-        navigate('/hr/directory');
+        if (original && form.status !== original.status) {
+          await hrClient.post(`/employees/${id}/${form.status === 'active' ? 'activate' : 'deactivate'}`);
+        }
+        toast(`${name} saved`);
       }
+      navigate('/hr/directory');
     } catch (err) {
       toast(err.message, 'error');
     } finally {
       setBusy(false);
     }
+    return undefined;
   };
 
-  return (
-    <section className="space-y-4 animate-fade-in">
-      <PageHead
-        title={isNew ? 'Add employee' : 'Edit employee'}
-        description="Photo, profile, shift times, and portal access"
-      >
-        <Link to="/hr/directory" className="btn-ghost">
-          Back to directory
-        </Link>
-      </PageHead>
+  if (!ready) {
+    return (
+      <section className="stack">
+        <div className="skeleton h-14 w-72" />
+        <div className="skeleton h-[420px] max-w-[860px]" />
+      </section>
+    );
+  }
 
-      <form onSubmit={onSubmit} className="emp-form">
-        <div className="emp-form-section">
-          <h4>Photo</h4>
-          <p className="sec-sub">Employee face photo for directory / staff board</p>
-          <div className="emp-photo-row">
-            {form.photoUrl ? (
-              <img src={form.photoUrl} alt="Employee" className="emp-photo-preview" />
-            ) : (
-              <div className="emp-photo-placeholder">No photo</div>
-            )}
-            <div className="emp-photo-actions">
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={onPhotoPick}
-              />
-              <button
-                type="button"
-                className="btn-teal"
-                onClick={() => fileRef.current?.click()}
-              >
-                {form.photoUrl ? 'Change photo' : 'Upload photo'}
-              </button>
+  return (
+    <section className="stack">
+      <div className="page-head animate-fade-in">
+        <div>
+          <h2>{isNew ? 'Add staff' : 'Edit staff'}</h2>
+          <p>{isNew ? 'Only the name is needed. Fill the rest now or later.' : `#${form.employeeNumber}`}</p>
+        </div>
+        <Link to="/hr/directory" className="btn-ghost">
+          ← Back
+        </Link>
+      </div>
+
+      <form onSubmit={onSubmit} className="grid gap-[18px]">
+        <div className="form-card rise" style={{ '--i': 1 }}>
+          <div className="flex flex-wrap items-center gap-5">
+            <button
+              type="button"
+              className="photo-pick"
+              onClick={() => fileRef.current?.click()}
+              title={form.photoUrl ? 'Change photo' : 'Add photo'}
+              aria-label={form.photoUrl ? 'Change photo' : 'Add photo'}
+            >
+              {form.photoUrl ? <img src={form.photoUrl} alt="" /> : form.name ? initials(form.name) : '+'}
+            </button>
+            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPhotoPick} />
+            <div className="min-w-[240px] flex-1">
+              <Field label="Name">
+                <input
+                  className="field-input name-input"
+                  value={form.name}
+                  onChange={(e) => set('name', e.target.value)}
+                  placeholder="e.g. Ali Raza"
+                  autoFocus={isNew}
+                  required
+                />
+              </Field>
               {form.photoUrl ? (
                 <button
                   type="button"
-                  className="btn-ghost"
-                  onClick={() => setField('photoUrl', '')}
+                  className="mt-2 text-sm font-bold text-[var(--ketchup-deep)] hover:underline"
+                  onClick={() => set('photoUrl', '')}
                 >
-                  Remove
+                  Remove photo
                 </button>
               ) : null}
             </div>
           </div>
-        </div>
 
-        <div className="emp-form-section">
-          <h4>Identity</h4>
-          <p className="sec-sub">Name, PIN, and department</p>
-          <div className="emp-form-grid">
-            <Field label="Employee number">
+          <div className="form-grid mt-6">
+            <Field label="Employee ID" hint={isNew ? 'Leave empty and we pick the next one.' : 'The ID cannot change.'}>
               <input
-                required
                 className="field-input"
                 value={form.employeeNumber}
-                onChange={(e) => setField('employeeNumber', e.target.value)}
+                onChange={(e) => set('employeeNumber', e.target.value)}
+                placeholder={nextId ? `Next: ${nextId}` : 'e.g. 1094'}
                 disabled={!isNew}
               />
             </Field>
-            <Field label="ZKTeco user PIN (uFace800)">
+            <Field label="Gate machine ID" hint="Leave empty if it is the same as the Employee ID.">
               <input
-                required
                 className="field-input"
                 value={form.zkUserPin}
-                onChange={(e) => setField('zkUserPin', e.target.value)}
-                placeholder="Machine enroll no."
+                onChange={(e) => set('zkUserPin', e.target.value)}
+                placeholder="Same as Employee ID"
+                inputMode="numeric"
               />
             </Field>
-            <Field label="First name">
-              <input
-                required
-                className="field-input"
-                value={form.firstName}
-                onChange={(e) => setField('firstName', e.target.value)}
-              />
-            </Field>
-            <Field label="Middle name">
-              <input
-                className="field-input"
-                value={form.middleName}
-                onChange={(e) => setField('middleName', e.target.value)}
-              />
-            </Field>
-            <Field label="Last name">
-              <input
-                required
-                className="field-input"
-                value={form.lastName}
-                onChange={(e) => setField('lastName', e.target.value)}
-              />
-            </Field>
-            <Field label="Display name">
-              <input
-                className="field-input"
-                value={form.displayName}
-                onChange={(e) => setField('displayName', e.target.value)}
-                placeholder="Optional — auto from name"
-              />
-            </Field>
-            <Field label="Designation">
-              <input
-                className="field-input"
-                value={form.designation}
-                onChange={(e) => setField('designation', e.target.value)}
-              />
-            </Field>
-            <Field label="Role">
-              <select
-                className="field-input"
-                value={form.hrRole === 'admin' ? 'admin' : 'employee'}
-                onChange={(e) => setField('hrRole', e.target.value)}
-              >
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
+
+            <div className="wide">
+              <span className="field-label">Duty time</span>
+              <div className="time-pair">
+                <input
+                  type="time"
+                  className="field-input"
+                  value={form.dutyStart}
+                  onChange={(e) => set('dutyStart', e.target.value)}
+                  aria-label="Duty starts"
+                />
+                <i>to</i>
+                <input
+                  type="time"
+                  className="field-input"
+                  value={form.dutyEnd}
+                  onChange={(e) => set('dutyEnd', e.target.value)}
+                  aria-label="Duty ends"
+                />
+              </div>
+              <span className="field-hint">Empty means the usual shift, 9:00 AM to 5:00 PM.</span>
+            </div>
+
+            <div className="wide">
+              <span className="field-label">Weekly day off</span>
+              <div className="day-chips">
+                {DAYS.map((d, wd) => (
+                  <button
+                    key={d}
+                    type="button"
+                    className={form.daysOff.includes(wd) ? 'on' : ''}
+                    onClick={() => toggleDay(wd)}
+                    aria-pressed={form.daysOff.includes(wd)}
+                  >
+                    {d}
+                  </button>
                 ))}
-              </select>
-            </Field>
-            <Field label="Department" className="span-2">
-              <select
-                required
-                className="field-input"
-                value={form.departmentId}
-                onChange={(e) => setField('departmentId', e.target.value)}
-              >
-                <option value="">Select department</option>
-                {departments.map((d) => (
-                  <option key={d._id} value={d._id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+              </div>
+              <span className="field-hint">Tap the days this person does not work.</span>
+            </div>
           </div>
         </div>
 
-        <div className="emp-form-section">
-          <h4>Contact & portal</h4>
-          <p className="sec-sub">Login email / password for HR portal</p>
-          <div className="emp-form-grid">
-            <Field label="Work email">
-              <input
-                type="email"
-                className="field-input"
-                value={form.workEmail}
-                onChange={(e) => setField('workEmail', e.target.value)}
-                autoComplete="off"
-              />
-            </Field>
-            <Field label={`Portal password${isNew ? '' : ' (blank = keep)'}`}>
-              <input
-                type="password"
-                className="field-input"
-                value={form.portalPassword}
-                onChange={(e) => setField('portalPassword', e.target.value)}
-                autoComplete="new-password"
-              />
-            </Field>
-            <Field label="Phone">
-              <input
-                className="field-input"
-                value={form.phone}
-                onChange={(e) => setField('phone', e.target.value)}
-              />
-            </Field>
-            <Field label="Gender">
-              <select
-                className="field-input"
-                value={form.gender}
-                onChange={(e) => setField('gender', e.target.value)}
-              >
-                <option value="">Select</option>
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-                <option value="other">Other</option>
-              </select>
-            </Field>
-            <Field label="CNIC">
-              <input
-                className="field-input"
-                value={form.cnic}
-                onChange={(e) => setField('cnic', e.target.value)}
-              />
-            </Field>
-            <Field label="Date of joining">
-              <input
-                required
-                type="date"
-                className="field-input"
-                value={form.joiningDate}
-                onChange={(e) => setField('joiningDate', e.target.value)}
-              />
-            </Field>
-            <Field label="Date of birth">
-              <input
-                type="date"
-                className="field-input"
-                value={form.dateOfBirth || ''}
-                onChange={(e) => setField('dateOfBirth', e.target.value)}
-              />
-            </Field>
-            <Field label="End probation early">
-              <input
-                type="date"
-                className="field-input"
-                value={form.probationEndedOn || ''}
-                onChange={(e) => setField('probationEndedOn', e.target.value)}
-              />
-            </Field>
-          </div>
-        </div>
-
-        <div className="emp-form-section">
-          <h4>Duty hours</h4>
-          <p className="sec-sub">Default shift window for this employee</p>
-          <div className="emp-form-grid">
-            <Field label="Shift template">
-              <select
-                className="field-input"
-                value={form.shiftId || ''}
-                onChange={(e) => onShiftChange(e.target.value)}
-              >
-                <option value="">No shift</option>
-                {shifts.map((s) => (
-                  <option key={s._id} value={s._id}>
-                    {s.name} ({s.dutyStart}–{s.dutyEnd})
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <div />
-            <Field label="Duty start">
-              <input
-                type="time"
-                required
-                className="field-input"
-                value={form.dutyStart}
-                onChange={(e) => setField('dutyStart', e.target.value)}
-              />
-            </Field>
-            <Field label="Duty end">
-              <input
-                type="time"
-                required
-                className="field-input"
-                value={form.dutyEnd}
-                onChange={(e) => setField('dutyEnd', e.target.value)}
-              />
-            </Field>
-            <Field label="Leave entitlement">
-              <input
-                type="number"
-                step="0.5"
-                className="field-input"
-                value={form.leaveEntitlement}
-                onChange={(e) => setField('leaveEntitlement', Number(e.target.value))}
-              />
-            </Field>
-            <Field label="Leave remaining">
-              <input
-                type="number"
-                step="0.5"
-                className="field-input"
-                value={form.leaveRemaining}
-                onChange={(e) => setField('leaveRemaining', Number(e.target.value))}
-              />
-            </Field>
-          </div>
-        </div>
-
-        <div className="emp-form-section">
-          <h4>Weekly roster</h4>
-          <p className="sec-sub">Optional day overrides — leave blank to use duty hours</p>
-          <div className="grid gap-2 md:grid-cols-2">
-            {WEEKDAYS.map(([day, label]) => {
-              const row = rosterForDay(form.weeklyRoster, day);
-              return (
-                <div key={day} className="roster-row">
-                  <span className="text-sm font-semibold">{label}</span>
-                  <label className="flex items-center gap-1 text-xs text-[var(--color-muted)]">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(row.off)}
-                      onChange={(e) =>
-                        setRosterDay(day, {
-                          off: e.target.checked,
-                          start: row.start || null,
-                          end: row.end || null,
-                        })
-                      }
-                    />
-                    Off
-                  </label>
-                  <input
-                    type="time"
-                    className="field-input"
-                    value={row.start || ''}
-                    disabled={row.off}
-                    onChange={(e) =>
-                      setRosterDay(day, {
-                        off: false,
-                        start: e.target.value || null,
-                        end: row.end || null,
-                      })
-                    }
-                  />
-                  <input
-                    type="time"
-                    className="field-input"
-                    value={row.end || ''}
-                    disabled={row.off}
-                    onChange={(e) =>
-                      setRosterDay(day, {
-                        off: false,
-                        start: row.start || null,
-                        end: e.target.value || null,
-                      })
-                    }
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="emp-form-actions">
-          <Link to="/hr/directory" className="btn-ghost">
-            Cancel
-          </Link>
-          <button type="submit" disabled={busy} className="btn-teal disabled:opacity-60">
-            {busy ? 'Saving…' : isNew ? 'Create employee' : 'Save changes'}
+        <div className="rise max-w-[860px]" style={{ '--i': 2 }}>
+          <button
+            type="button"
+            className="more-toggle"
+            aria-expanded={more}
+            onClick={() => setMore((v) => !v)}
+          >
+            <div className="text-left">
+              More details <span className="ml-2">job, phone, joining date, portal sign-in, leave</span>
+            </div>
+            <b aria-hidden>＋</b>
           </button>
+        </div>
+
+        {more ? (
+          <div className="form-card reveal">
+            <div className="form-grid">
+              <Field label="Job title">
+                <input
+                  className="field-input"
+                  value={form.designation}
+                  onChange={(e) => set('designation', e.target.value)}
+                  placeholder="e.g. Cook, Waiter, Rider"
+                />
+              </Field>
+              <Field label="Department">
+                <select
+                  className="field-input"
+                  value={form.departmentId}
+                  onChange={(e) => set('departmentId', e.target.value)}
+                >
+                  <option value="">None</option>
+                  {departments.map((d) => (
+                    <option key={d._id} value={d._id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Phone">
+                <input
+                  className="field-input"
+                  value={form.phone}
+                  onChange={(e) => set('phone', e.target.value)}
+                  inputMode="tel"
+                  placeholder="03xx xxxxxxx"
+                />
+              </Field>
+              <Field label="CNIC">
+                <input
+                  className="field-input"
+                  value={form.cnic}
+                  onChange={(e) => set('cnic', e.target.value)}
+                  placeholder="xxxxx-xxxxxxx-x"
+                />
+              </Field>
+              <Field label="Joining date">
+                <input
+                  type="date"
+                  className="field-input"
+                  value={form.joiningDate}
+                  onChange={(e) => set('joiningDate', e.target.value)}
+                />
+              </Field>
+              <Field label="Date of birth">
+                <input
+                  type="date"
+                  className="field-input"
+                  value={form.dateOfBirth}
+                  onChange={(e) => set('dateOfBirth', e.target.value)}
+                />
+              </Field>
+              <Field label="Leave days per year">
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  className="field-input"
+                  value={form.leaveEntitlement}
+                  onChange={(e) => set('leaveEntitlement', e.target.value)}
+                  placeholder="30"
+                />
+              </Field>
+              <Field label="Leave days left">
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  className="field-input"
+                  value={form.leaveRemaining}
+                  onChange={(e) => set('leaveRemaining', e.target.value)}
+                  placeholder="Same as per year"
+                />
+              </Field>
+
+              <div className="wide mt-2 border-t border-[var(--line)] pt-5">
+                <p className="section-h">HR portal sign-in (only if this person needs it)</p>
+              </div>
+              <Field label="Email">
+                <input
+                  type="email"
+                  className="field-input"
+                  value={form.workEmail}
+                  onChange={(e) => set('workEmail', e.target.value)}
+                  autoComplete="off"
+                  placeholder="name@fatman.local"
+                />
+              </Field>
+              <Field label={isNew ? 'Password' : 'New password'} hint={isNew ? '' : 'Leave empty to keep the old one.'}>
+                <input
+                  type="password"
+                  className="field-input"
+                  value={form.portalPassword}
+                  onChange={(e) => set('portalPassword', e.target.value)}
+                  autoComplete="new-password"
+                />
+              </Field>
+              <Field label="Access">
+                <div className="chips">
+                  {[
+                    ['employee', 'Staff'],
+                    ['admin', 'HR admin'],
+                  ].map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={form.hrRole === key ? 'on' : ''}
+                      onClick={() => set('hrRole', key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  {form.hrRole === 'pos' ? (
+                    <button type="button" className="on">
+                      Till only
+                    </button>
+                  ) : null}
+                </div>
+              </Field>
+              {!isNew ? (
+                <Field label="Working here">
+                  <button
+                    type="button"
+                    className="flex items-center gap-3 font-bold"
+                    onClick={() => set('status', form.status === 'active' ? 'inactive' : 'active')}
+                    aria-pressed={form.status === 'active'}
+                  >
+                    <span className={`switch${form.status === 'active' ? ' on' : ''}`} />
+                    {form.status === 'active' ? 'Active' : 'Inactive'}
+                  </button>
+                </Field>
+              ) : null}
+            </div>
+
+            {!isNew ? (
+              <div className="mt-6 border-t border-[var(--line)] pt-5">
+                <button type="button" className="btn-ghost" onClick={openHistory}>
+                  {history ? 'Hide history' : 'Show change history'}
+                </button>
+                {history ? (
+                  <ul className="mt-3 grid gap-2">
+                    {history.length === 0 ? <li className="text-[var(--color-muted)]">No changes yet.</li> : null}
+                    {history.map((row) => (
+                      <li key={row._id} className="rounded-2xl bg-[#f8f4e8] px-4 py-3 text-sm">
+                        <p className="font-bold">{row.summary}</p>
+                        <p className="text-xs text-[var(--color-muted)]">
+                          {row.actorName} · {new Date(row.createdAt).toLocaleString()}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="save-bar">
+          <p>{form.name.trim() ? `Saving ${form.name.trim()}` : 'Type a name to save'}</p>
+          <div className="flex gap-2">
+            <Link to="/hr/directory" className="btn-ghost">
+              Cancel
+            </Link>
+            <button type="submit" disabled={busy || !form.name.trim()} className="btn-gold">
+              {busy ? 'Saving…' : isNew ? 'Add staff' : 'Save'}
+            </button>
+          </div>
         </div>
       </form>
     </section>

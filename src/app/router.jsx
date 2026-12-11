@@ -30,6 +30,9 @@ const AttendancePage = lazy(() =>
 const EmployeeAttendancePage = lazy(() =>
   import('@/modules/hr').then((m) => ({ default: m.EmployeeAttendancePage }))
 );
+const TimesheetsPage = lazy(() =>
+  import('@/modules/hr').then((m) => ({ default: m.TimesheetsPage }))
+);
 const StaffBoardPage = lazy(() =>
   import('@/modules/hr').then((m) => ({ default: m.StaffBoardPage }))
 );
@@ -157,7 +160,22 @@ export default function AppRouter() {
             </LazyRoute>
           }
         />
-        <Route path="/hr/timesheets" element={<Navigate to="/hr/attendance" replace />} />
+        <Route
+          path="/hr/timesheets"
+          element={
+            <LazyRoute>
+              <TimesheetsPage />
+            </LazyRoute>
+          }
+        />
+        <Route
+          path="/hr/timesheets/:employeeId"
+          element={
+            <LazyRoute>
+              <EmployeeAttendancePage />
+            </LazyRoute>
+          }
+        />
         <Route
           path="/hr/logs"
           element={

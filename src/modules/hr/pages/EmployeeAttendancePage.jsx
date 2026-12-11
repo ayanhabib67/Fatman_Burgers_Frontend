@@ -1,307 +1,200 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { hrClient } from '@/shared/api/hrClient';
+import { useHrAuth } from '@/shared/hr/HrAuthContext';
 import { toast } from '@/shared/components/Toast';
-import PageHead from '@/shared/components/PageHead';
+import { Avatar, CountUp, fmtHours, fmtTime } from '@/shared/components/ui';
+import {
+  KINDS,
+  dayTags,
+  fmtDay,
+  monthLabel,
+  monthOf,
+  monthRange,
+  shiftMonth,
+  summarize,
+  todayYmd,
+  weekdayOf,
+  workedMinutes,
+} from '@/modules/hr/lib/attendance';
 
-function pad(n) {
-  return String(n).padStart(2, '0');
-}
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-function todayYmd() {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-/** Attendance month for a YMD (cutoff 26 → next month). */
-function monthKeyFromYmd(ymd, cutoff = 26) {
-  const [y, m, d] = String(ymd).split('-').map(Number);
-  let year = y;
-  let month = m;
-  if (d >= cutoff) {
-    month += 1;
-    if (month > 12) {
-      month = 1;
-      year += 1;
-    }
-  }
-  return { year, month };
-}
-
-function monthRange(year, month, cutoff = 26) {
-  const prevMonth = month === 1 ? 12 : month - 1;
-  const prevYear = month === 1 ? year - 1 : year;
-  const start = `${prevYear}-${pad(prevMonth)}-${pad(cutoff)}`;
-  const end = `${year}-${pad(month)}-${pad(cutoff - 1)}`;
-  const days = [];
-  const cur = new Date(`${start}T12:00:00`);
-  const last = new Date(`${end}T12:00:00`);
-  while (cur <= last) {
-    days.push(
-      `${cur.getFullYear()}-${pad(cur.getMonth() + 1)}-${pad(cur.getDate())}`
-    );
-    cur.setDate(cur.getDate() + 1);
-  }
-  return { start, end, days };
-}
-
-function formatAmPm(hm) {
-  if (!hm) return '—';
-  const [hRaw, mRaw] = String(hm).split(':');
-  let h = Number(hRaw);
-  const m = Number(mRaw);
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return String(hm);
-  const ampm = h >= 12 ? 'PM' : 'AM';
-  h = h % 12;
-  if (h === 0) h = 12;
-  return `${h}:${String(m).padStart(2, '0')} ${ampm}`;
-}
-
-function statusPill(status) {
-  if (status === 'Present') return 'p-green';
-  if (status === 'Absent') return 'p-red';
-  if (status === 'Half-day') return 'p-purple';
-  if (status === 'Late') return 'p-amber';
-  if (status === 'Early-departure') return 'p-gold';
-  if (status === 'Leave' || status === 'Lieu' || status === 'Official-leave') return 'p-blue';
-  if (status === 'Weekend' || status === 'Public-holiday') return 'p-grey';
-  return 'p-amber';
-}
-
-function displayStatus(row, beforeJoin, future) {
-  if (beforeJoin) return '—';
-  if (future && !row?.timeIn) return '—';
-  if (!row) return 'Absent';
-  if (row.status === 'Late' || row.status === 'Early-departure') return 'Present';
-  if (row.status === 'Open' && !row.timeIn) return 'Absent';
-  if (row.status === 'Incomplete' || row.status === 'Missing Check-Out') {
-    return row.timeIn ? 'Present' : 'Absent';
-  }
-  return row.status || 'Absent';
-}
-
-function weekdayLabel(ymd) {
-  try {
-    return new Intl.DateTimeFormat('en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-    }).format(new Date(`${ymd}T12:00:00`));
-  } catch {
-    return ymd;
-  }
-}
-
-function initials(name = '') {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((p) => p[0]?.toUpperCase() || '')
-      .join('') || '?'
-  );
+function startMonth(search, today) {
+  const m = /^(\d{4})-(\d{1,2})$/.exec(search.get('month') || '');
+  if (m) return { year: Number(m[1]), month: Number(m[2]) };
+  return monthOf(search.get('date') || today);
 }
 
 export default function EmployeeAttendancePage() {
-  const { employeeId } = useParams();
+  const { employeeId: param } = useParams();
+  const { user } = useHrAuth();
   const [search] = useSearchParams();
-  const anchorDate = search.get('date') || todayYmd();
-  const initial = monthKeyFromYmd(anchorDate);
+  const today = todayYmd();
+  const employeeId = param === 'me' ? user?._id : param;
+  const isAdmin = user?.hrRole === 'admin';
 
-  const [year, setYear] = useState(initial.year);
-  const [month, setMonth] = useState(initial.month);
+  const [month, setMonth] = useState(() => startMonth(search, today));
   const [employee, setEmployee] = useState(null);
-  const [daysMap, setDaysMap] = useState({});
-  const [loading, setLoading] = useState(true);
-
-  const { start, end, days } = useMemo(
-    () => monthRange(year, month, 26),
-    [year, month]
-  );
-
-  const load = async () => {
-    setLoading(true);
-    try {
-      const [empRes, attRes] = await Promise.all([
-        hrClient.get(`/employees/${employeeId}`),
-        hrClient.get(
-          `/attendance?employeeId=${employeeId}&from=${start}&to=${end}&limit=100`
-        ),
-      ]);
-      setEmployee(empRes.data);
-      const map = {};
-      for (const row of attRes.data || []) {
-        map[row.workDate] = row;
-      }
-      setDaysMap(map);
-    } catch (err) {
-      toast(err.message, 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [byDate, setByDate] = useState(null);
+  const range = useMemo(() => monthRange(month), [month]);
+  const isCurrent = range.start <= today && today <= range.end;
 
   useEffect(() => {
-    load();
-  }, [employeeId, start, end]);
+    if (!employeeId) return;
+    hrClient
+      .get(`/employees/${employeeId}`)
+      .then((res) => setEmployee(res.data))
+      .catch((err) => toast(err.message, 'error'));
+  }, [employeeId]);
 
-  const shiftMonth = (delta) => {
-    let m = month + delta;
-    let y = year;
-    if (m < 1) {
-      m = 12;
-      y -= 1;
-    }
-    if (m > 12) {
-      m = 1;
-      y += 1;
-    }
-    setMonth(m);
-    setYear(y);
-  };
+  useEffect(() => {
+    if (!employeeId) return undefined;
+    let alive = true;
+    hrClient
+      .get(`/attendance?employeeId=${employeeId}&from=${range.start}&to=${range.end}&limit=100`)
+      .then((res) => {
+        if (!alive) return;
+        const map = {};
+        for (const row of res.data || []) map[row.workDate] = row;
+        setByDate(map);
+      })
+      .catch((err) => toast(err.message, 'error'));
+    return () => {
+      alive = false;
+    };
+  }, [employeeId, range.start, range.end]);
 
-  const summary = useMemo(() => {
-    const today = todayYmd();
-    let present = 0;
-    let absent = 0;
-    let late = 0;
-    let leave = 0;
-    for (const d of days) {
-      if (d > today) continue;
-      if (employee?.joiningDate && d < employee.joiningDate) continue;
-      const row = daysMap[d];
-      const st = displayStatus(row, false, false);
-      if (st === 'Present') present += 1;
-      else if (st === 'Absent') absent += 1;
-      else if (st === 'Leave' || st === 'Lieu' || st === 'Official-leave') leave += 1;
-      if (row?.status === 'Late' || (row?.lateMinutes || 0) > 0) late += 1;
-    }
-    return { present, absent, late, leave };
-  }, [days, daysMap, employee]);
+  const { sum, kinds } = useMemo(
+    () => summarize(employee, byDate || {}, range.days, today),
+    [employee, byDate, range.days, today]
+  );
 
-  const monthLabel = `${pad(month)}/${year}`;
+  const lead = (weekdayOf(range.start) + 6) % 7; // Monday first
 
   return (
-    <section className="space-y-4 animate-fade-in">
-      <PageHead
-        title={employee?.displayName || 'Employee attendance'}
-        description={`Attendance month ${start} → ${end} (26th–25th)`}
-      >
-        <Link to="/hr/attendance" className="btn-ghost">
-          Back to attendance
-        </Link>
-        <button type="button" className="btn-ghost" onClick={() => shiftMonth(-1)}>
-          Previous month
-        </button>
-        <button type="button" className="btn-ghost" onClick={() => shiftMonth(1)}>
-          Next month
-        </button>
-      </PageHead>
-
-      {employee ? (
-        <div className="emp-form-section flex flex-wrap items-center gap-4">
-          {employee.photoUrl ? (
-            <img src={employee.photoUrl} alt="" className="att-avatar" style={{ width: 56, height: 56 }} />
-          ) : (
-            <span className="att-avatar att-avatar-fallback" style={{ width: 56, height: 56, fontSize: 14 }}>
-              {initials(employee.displayName)}
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold text-base">{employee.displayName}</p>
-            <p className="text-sm text-[var(--color-muted)]">
-              {employee.employeeNumber}
-              {employee.department?.name ? ` · ${employee.department.name}` : ''}
-              {employee.designation ? ` · ${employee.designation}` : ''}
+    <section className="stack">
+      <div className="page-head animate-fade-in">
+        <div className="flex items-center gap-4">
+          <Avatar name={employee?.displayName} src={employee?.photoUrl} size={72} />
+          <div>
+            <h2>{employee?.displayName || '…'}</h2>
+            <p>
+              {employee ? (
+                <>
+                  <b className="num text-[var(--ink)]">#{employee.employeeNumber}</b>
+                  {employee.designation ? ` · ${employee.designation}` : ''} · Duty {fmtTime(employee.dutyStart)} –{' '}
+                  {fmtTime(employee.dutyEnd)}
+                </>
+              ) : (
+                'Loading…'
+              )}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2 text-sm">
-            <span className="pill p-grey">Month {monthLabel}</span>
-            <span className="pill p-green">Present {summary.present}</span>
-            <span className="pill p-red">Absent {summary.absent}</span>
-            <span className="pill p-amber">Late {summary.late}</span>
-            <span className="pill p-blue">Leave {summary.leave}</span>
-          </div>
         </div>
-      ) : null}
-
-      <div className="data-card overflow-x-auto">
-        {loading ? (
-          <p className="p-6 text-[var(--color-muted)]">Loading month…</p>
-        ) : (
-          <table className="data-table att-day-table min-w-[760px]">
-            <thead>
-              <tr>
-                <th style={{ width: 48 }}>#</th>
-                <th>Date</th>
-                <th>IN</th>
-                <th>OUT</th>
-                <th>Status</th>
-                <th>Remarks</th>
-              </tr>
-            </thead>
-            <tbody>
-              {days.map((d, idx) => {
-                const row = daysMap[d];
-                const beforeJoin = employee?.joiningDate && d < employee.joiningDate;
-                const future = d > todayYmd();
-                const status = displayStatus(row, beforeJoin, future);
-                const remark = beforeJoin
-                  ? 'Not joined yet'
-                  : future && !row?.timeIn
-                    ? '—'
-                    : row?.remark ||
-                      (!row?.timeIn && status === 'Absent' ? 'No gate punches' : '') ||
-                      '—';
-                const tags = [];
-                if (row?.status === 'Late' || (row?.lateMinutes || 0) > 0) tags.push('Late');
-                if (
-                  row?.status === 'Early-departure' ||
-                  ((row?.earlyMinutes || 0) > 0 && row?.timeOut)
-                ) {
-                  tags.push('Early');
-                }
-
-                return (
-                  <tr key={d}>
-                    <td className="text-[var(--color-muted)]">{idx + 1}</td>
-                    <td>
-                      <div className="font-medium">{weekdayLabel(d)}</div>
-                      <div className="text-xs text-[var(--color-muted)]">{d}</div>
-                      {tags.length ? (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {tags.map((t) => (
-                            <span key={t} className="att-tag">
-                              {t}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="whitespace-nowrap">
-                      {beforeJoin || (future && !row?.timeIn) ? '—' : formatAmPm(row?.timeIn)}
-                    </td>
-                    <td className="whitespace-nowrap">
-                      {beforeJoin || (future && !row?.timeOut) ? '—' : formatAmPm(row?.timeOut)}
-                    </td>
-                    <td>
-                      {status === '—' ? (
-                        '—'
-                      ) : (
-                        <span className={`pill ${statusPill(status)}`}>{status}</span>
-                      )}
-                    </td>
-                    <td className="text-xs text-[var(--color-muted)] max-w-[260px]">
-                      {remark}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+        <div className="page-head-actions">
+          <div className="stepper">
+            <button type="button" onClick={() => setMonth((m) => shiftMonth(m, -1))} aria-label="Month before">
+              ‹
+            </button>
+            <div className="stepper-label">
+              <b>{monthLabel(month)}</b>
+              <span>
+                {fmtDay(range.start, { day: 'numeric', month: 'short' })} – {fmtDay(range.end, { day: 'numeric', month: 'short' })}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMonth((m) => shiftMonth(m, 1))}
+              disabled={isCurrent}
+              className="disabled:opacity-25"
+              aria-label="Next month"
+            >
+              ›
+            </button>
+          </div>
+          {isAdmin ? (
+            <>
+              <Link to="/hr/timesheets" className="btn-ghost">
+                ← All
+              </Link>
+              <Link to={`/hr/directory/${employeeId}`} className="btn-ghost">
+                ✎ Edit
+              </Link>
+            </>
+          ) : null}
+        </div>
       </div>
+
+      <div className="tiles">
+        <div className="tile rise tone-green" style={{ '--i': 1 }}>
+          <span className="tile-n">
+            <CountUp value={sum.present} />
+          </span>
+          <span className="tile-l">Present</span>
+        </div>
+        <div className="tile rise tone-amber" style={{ '--i': 2 }}>
+          <span className="tile-n">
+            <CountUp value={sum.late} />
+          </span>
+          <span className="tile-l">Late</span>
+        </div>
+        <div className="tile rise tone-red" style={{ '--i': 3 }}>
+          <span className="tile-n">
+            <CountUp value={sum.absent} />
+          </span>
+          <span className="tile-l">Absent</span>
+        </div>
+        <div className="tile rise tone-gold" style={{ '--i': 4 }}>
+          <span className="tile-n">
+            <CountUp value={Math.round((sum.minutes / 60) * 10) / 10} decimals={1} />
+            <small>hrs</small>
+          </span>
+          <span className="tile-l">
+            Worked{sum.leave ? ` · ${sum.leave} leave` : ''}
+          </span>
+        </div>
+      </div>
+
+      {!byDate || !employee ? (
+        <div className="skeleton h-[480px]" />
+      ) : (
+        <div className="cal">
+          {DOW.map((d) => (
+            <div key={d} className="cal-dow">
+              {d}
+            </div>
+          ))}
+          {Array.from({ length: lead }, (_, i) => (
+            <div key={`pad-${i}`} className="cal-day pad" aria-hidden />
+          ))}
+          {kinds.map(({ ymd, kind, row }, d) => {
+            const k = ymd === today && kind === 'today' ? 'today' : kind;
+            const dayNum = Number(ymd.slice(8));
+            const tags = dayTags(row);
+            return (
+              <div key={ymd} className={`cal-day k-${k}`} style={{ '--d': d }}>
+                <div className="cal-date">
+                  <b>{dayNum}</b>
+                  <span>
+                    {dayNum === 1 || d === 0 ? fmtDay(ymd, { month: 'short' }) : fmtDay(ymd, { weekday: 'short' })}
+                  </span>
+                </div>
+                {KINDS[kind]?.label ? (
+                  <span className={`pill ${KINDS[kind].pill} self-start`}>{KINDS[kind].label}</span>
+                ) : null}
+                {row?.timeIn ? (
+                  <span className="cal-times">
+                    {fmtTime(row.timeIn)} → {row.currentlyInside ? 'inside' : fmtTime(row.timeOut)}
+                  </span>
+                ) : null}
+                {tags.length ? <span className="text-[11.5px] font-bold text-[var(--amber)]">{tags.join(' · ')}</span> : null}
+                {row?.timeIn ? <span className="cal-hours">{fmtHours(workedMinutes(row))}</span> : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }
