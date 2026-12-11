@@ -70,13 +70,13 @@ function passMinutes(o) { return o.servedAt && o.id ? Math.max(0, (o.servedAt - 
 function elapsedMin(o) { return Math.max(0, (nowMs() - o.id) / 60000); }
 function renderKitchen() {
   var list = $('kdsList'), done = $('kdsDone'); if (!list) return;
-  var open = orders.filter(function (o) { return isToday(o) && !o.servedAt; }).sort(function (a, b) { return a.id - b.id; });
+  var open = orders.filter(function (o) { return isToday(o) && !o.servedAt && fpCooking(o); }).sort(function (a, b) { return a.id - b.id; });
   var h = '';
   open.forEach(function (o) {
     var m = elapsedMin(o), cls = m >= 15 ? ' late' : m >= 8 ? ' slow' : '';
     h += '<div class="kds-card' + cls + '">' +
       '<div class="kds-head"><div class="kds-top"><span class="num kds-no">#' + pad(o.no) + '</span><span class="kds-age">' + Math.floor(m) + ' min</span></div>' +
-      '<div class="kds-meta">' + (o.remake ? '<b class="badge Unpaid">REMAKE of #' + pad(o.remake.no) + ', ' + esc(o.remake.why) + '</b> · ' : '') + (o.adj ? '<b class="badge Unpaid">CHANGE to #' + pad(o.adj.no) + ', ' + esc(o.adj.why) + '</b> · ' : '') + (o.edits && nowMs() - o.edits[o.edits.length - 1].at < 15 * 60000 ? '<b class="badge Unpaid">CHANGED ' + esc(o.edits[o.edits.length - 1].d) + '</b> · ' : '') + (o.noteAt && nowMs() - o.noteAt < 15 * 60000 ? '<b class="badge Unpaid">' + (o.note ? 'NEW INSTRUCTIONS' : 'INSTRUCTIONS OFF') + '</b> · ' : '') + (o.svc ? '<b>' + esc(o.svc) + '</b> · ' : '') + esc(shortTime(o)) + (o.channel !== 'Counter' ? ' · ' + esc(channelLabel(o.channel)) : '') + (o.customer && o.customer !== 'Walk-in' ? ' · ' + esc(o.customer) : '') + (o.waiter ? ' · ' + esc(o.waiter) : '') + '</div></div>' +
+      '<div class="kds-meta">' + (isFp(o) ? '<b class="badge fp">FOODPANDA ' + esc(o.fp.code || '') + '</b> · ' + (o.fp.rider === 'here' ? '<b class="badge Unpaid">RIDER HERE</b> · ' : '') + (o.fp.wait ? '<b class="badge Unpaid">RIDER WAITING</b> · ' : '') : '') + (o.remake ? '<b class="badge Unpaid">REMAKE of #' + pad(o.remake.no) + ', ' + esc(o.remake.why) + '</b> · ' : '') + (o.adj ? '<b class="badge Unpaid">CHANGE to #' + pad(o.adj.no) + ', ' + esc(o.adj.why) + '</b> · ' : '') + (o.edits && nowMs() - o.edits[o.edits.length - 1].at < 15 * 60000 ? '<b class="badge Unpaid">CHANGED ' + esc(o.edits[o.edits.length - 1].d) + '</b> · ' : '') + (o.noteAt && nowMs() - o.noteAt < 15 * 60000 ? '<b class="badge Unpaid">' + (o.note ? 'NEW INSTRUCTIONS' : 'INSTRUCTIONS OFF') + '</b> · ' : '') + (o.svc ? '<b>' + esc(o.svc) + '</b> · ' : '') + esc(shortTime(o)) + (isFp(o) ? (o.fp.cn ? ' · ' + esc(o.fp.cn) : '') : (o.channel !== 'Counter' ? ' · ' + esc(channelLabel(o.channel)) : '') + (o.customer && o.customer !== 'Walk-in' ? ' · ' + esc(o.customer) : '')) + (o.waiter ? ' · ' + esc(o.waiter) : '') + '</div></div>' +
       '<div class="kds-body"><ul class="kds-items">' + o.items.map(function (it) {
         return '<li><span class="kds-q">' + it.q + '×</span><span class="kds-n">' + (isCancel(it) ? '<span class="kds-cancel">CANCEL</span> ' : '') + esc(label(it)) +
           partsList(it).map(function (t) { return '<span class="kds-part">' + esc(t) + '</span>'; }).join('') +
@@ -84,7 +84,7 @@ function renderKitchen() {
           (it.note ? '<span class="kds-note">' + esc(it.note) + '</span>' : '') + '</span></li>';
       }).join('') + '</ul>' +
       (o.note ? '<div class="kds-order-note">' + esc(o.note) + '</div>' : '') + '</div>' +
-      '<div class="kds-foot"><button type="button" class="btn primary" data-act="served" data-id="' + o.id + '">Served</button></div></div>';
+      '<div class="kds-foot"><button type="button" class="btn primary" data-act="served" data-id="' + o.id + '">' + (isFp(o) ? (o.fp.type === 'own' ? 'Ready for rider' : 'Handed over') : 'Served') + '</button></div></div>';
   });
   list.innerHTML = h || '<div class="empty"><span class="scribble">all clear</span>Every order of today has gone out.</div>';
   var served = orders.filter(function (o) { return isToday(o) && o.servedAt; }).sort(function (a, b) { return b.servedAt - a.servedAt; }).slice(0, 8);
@@ -99,7 +99,7 @@ function renderKitchen() {
 }
 /* ---- Slow-order alert (12 Oct 2026): an open order past LATE_MIN shows on the Kitchen tab with the waiter's face, and the tab badge counts them ---- */
 var LATE_MIN = CFG.LATE_MIN > 0 ? CFG.LATE_MIN : 15, lateTold = {};
-function lateOrders() { return orders.filter(function (o) { return isToday(o) && !o.servedAt && elapsedMin(o) >= LATE_MIN; }).sort(function (a, b) { return a.id - b.id; }); }
+function lateOrders() { return orders.filter(function (o) { return isToday(o) && !o.servedAt && fpCooking(o) && elapsedMin(o) >= LATE_MIN; }).sort(function (a, b) { return a.id - b.id; }); }
 function beep() {
   try { var A = window.AudioContext || window.webkitAudioContext; if (!A) return; var ctx = beep.ctx || (beep.ctx = new A()); var o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'square'; o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.18); } catch (e) {}
@@ -324,6 +324,7 @@ function cleanOrder(o) {
   if (o.cash && typeof o.cash === 'object' && num(o.cash.got) > 0) o.cash = { got: num(o.cash.got), back: num(o.cash.back) }; else delete o.cash;
   if (o.waiter != null) { o.waiter = txt(o.waiter, 30); if (!o.waiter) delete o.waiter; }
   if (o.table != null) o.table = num(o.table);
+  if (o.fp && typeof o.fp === 'object' && !Array.isArray(o.fp)) o.fp = cleanFp(o.fp); else delete o.fp;
   o.items = o.items.filter(function (it) { return it && typeof it === 'object'; }).map(function (it) {
     var r = { n: txt(it.n, 80), c: txt(it.c, 40), p: num(it.p), k: num(it.k), q: Math.max(1, Math.floor(num(it.q))) };
     if (num(it.v)) { r.v = num(it.v); r.vi = num(it.vi); } /* a vendor's shelf item: whose it is */
@@ -343,6 +344,17 @@ function cleanOrder(o) {
     return r;
   });
   return o;
+}
+/* A Foodpanda order's state, written by the server only (the server keeps it if a device sends another). */
+function cleanFp(f) {
+  var r = { t: txt(f.t, 80), code: txt(f.code, 40), sc: txt(f.sc, 20), type: txt(f.type, 10), st: txt(f.st, 20) || 'new',
+            exp: txt(f.exp, 40), ra: txt(f.ra, 40), pu: txt(f.pu, 40), at: txt(f.at, 40), cn: txt(f.cn, 30), why: txt(f.why, 40),
+            rider: txt(f.rider, 10), wait: txt(f.wait, 40), err: txt(f.err, 160), miss: num(f.miss), gt: num(f.gt) };
+  if (f.pre === true) r.pre = true;
+  if (f.test === true) r.test = true;
+  Object.keys(r).forEach(function (k) { if (r[k] === '' || r[k] === 0) delete r[k]; });
+  if (!r.st) r.st = 'new';
+  return r;
 }
 function cleanExpense(e) {
   if (!e || typeof e !== 'object' || e.id == null || !isFinite(Number(e.id))) return null;
@@ -1178,11 +1190,13 @@ function watchKitchen() {
   var now = Date.now();
   if (stationOn) {
     if (kitchenCfg.on) {
-      orders.forEach(function (o) { if (isToday(o) && !o.adj) watchKitchenSlip(o, now, true); });
+      orders.forEach(function (o) { if (isToday(o) && !o.adj && fpCooking(o)) watchKitchenSlip(o, now, true); });
       voided.forEach(function (v) { if (isToday(v) && !v.adj) watchVoid(v, now); });
     }
   } else {
     orders.forEach(function (o) {
+      /* a Foodpanda order reaches the kitchen once it is accepted */
+      if (isFp(o)) { if (isToday(o) && fpCooking(o) && !o.servedAt && kitchenHere()) watchKitchenSlip(o, now, false); return; }
       if (o.via !== 'waiter' || !isToday(o)) return;
       if (o.payment === 'Unpaid') watchCustomerSlip(o, now);
       if (kitchenHere()) watchKitchenSlip(o, now, false);
@@ -1254,6 +1268,7 @@ function unlockSound() {
   var done = function () {
     if (ctx.state !== 'running') return;
     document.removeEventListener('pointerdown', unlockSound, true); document.removeEventListener('keydown', unlockSound, true);
+    loadFpTone();
     renderKitchenState();
   };
   if (ctx.resume) ctx.resume().then(done, function () {}); else done();
@@ -1283,6 +1298,7 @@ function bellTest() {
   ring('order'); toast('New order from a waiter', 2600);
   setTimeout(function () { ring('change'); toast('A waiter changed an order', 3000); }, 2800);
   setTimeout(function () { ring('sign'); toast('A waiter signed off', 2200); }, 6200);
+  setTimeout(function () { ringFp(); toast('New Foodpanda order', 3000); }, 8800);
 }
 /* a waiter's sign-off reaching the till; what was here when the till started is not news */
 var signHeard = null;
@@ -1299,6 +1315,145 @@ function watchSignoffs() {
   var n = fresh.reduce(function (a, x) { return a + num(x.orders); }, 0);
   toast(fresh.map(function (x) { return x.name; }).join(', ') + ' signed off for today (' + n + (n === 1 ? ' order' : ' orders') + ').', ALERT_MS);
   if (typeof renderSignoffs === 'function') renderSignoffs();
+}
+/* ====== FOODPANDA, DIRECT (Dec 2026) ======
+   Foodpanda sends its orders to the server, which puts them on the tills as Foodpanda orders with
+   an fp part (the server's: Foodpanda code, status, times). A new one waits at the top of every
+   till screen, ringing, until someone accepts or rejects it; only then does the kitchen get it.
+   Foodpanda cancels an order it is not answered in time, so the bar shows the time left.
+   Accept / reject go straight to the server (pos_fp), which tells Foodpanda and retries. When the
+   kitchen marks it served, the server tells Foodpanda it is ready (or picked up). */
+var FP_WAIT = ['new', 'accepting', 'rejecting'];
+var FP_TYPE = { own: 'Foodpanda rider', vendor: 'Our rider', pickup: 'Customer pickup' };
+var FP_ST = { 'new': 'Waiting to accept', accepting: 'Accepting…', rejecting: 'Rejecting…', accepted: 'Accepted', prepared: 'Ready for rider', picked_up: 'Picked up', rejected: 'Rejected', cancelled: 'Cancelled by Foodpanda' };
+var FP_REASONS = [['ITEM_UNAVAILABLE', 'Item finished'], ['TOO_BUSY', 'Too busy'], ['CLOSED', 'We are closed'], ['MENU_ACCOUNT_SETTINGS', 'Wrong item or price'], ['FRAUD_PRANK', 'Fake order'], ['TECHNICAL_PROBLEM', 'Technical problem']];
+var FP_ERR = { auth: 'This till was signed out. Enter the PIN again.', role: 'Foodpanda orders are accepted at the till', status: 'Someone already answered this order', not_found: 'The server does not know this order', reason: 'Pick a reason', disabled: 'Foodpanda is switched off on the server', no_url: 'Foodpanda does not let this order be rejected here', bad_request: 'Something was missing. Try again.' };
+var fpHeard = {}, fpRingAt = 0, fpTimer = null, fpBusy = {};
+/* Foodpanda's own tone (the shop's pick, Dec 2026), played through the till's sound like the waiter
+   bell, so the first tap on the page switches it on. It is fetched and decoded once; until then, or
+   if it cannot be loaded, the order bell rings instead so no order goes unheard. */
+var FP_TONE_URL = '/till/sounds/foodpanda.mp3', fpTone = null, fpToneLoading = false;
+function loadFpTone() {
+  var ctx = soundCtx(); if (!ctx || fpTone || fpToneLoading || !window.fetch) return;
+  fpToneLoading = true;
+  fetch(FP_TONE_URL).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+    .then(function (b) { return new Promise(function (ok, no) { ctx.decodeAudioData(b, ok, no); }); })
+    .then(function (buf) { fpTone = buf; }, function () { fpToneLoading = false; });
+}
+function ringFp() {
+  var ctx = soundCtx();
+  if (!ctx || !fpTone) { ring('order'); loadFpTone(); return; }
+  try {
+    var src = ctx.createBufferSource(), vol = ctx.createGain();
+    vol.gain.value = 1; src.buffer = fpTone; src.connect(vol); vol.connect(ctx.destination);
+    src.start(ctx.currentTime + 0.03);
+  } catch (e) { ring('order'); }
+}
+function isFp(o) { return !!(o && o.fp && o.via === 'foodpanda'); }
+function fpWaiting(o) { return isFp(o) && FP_WAIT.indexOf(o.fp.st) >= 0; }
+/* the kitchen makes a Foodpanda order only once it is accepted (not while waiting, nor if rejected or cancelled) */
+var FP_COOK = ['accepted', 'prepared', 'picked_up'];
+function fpCooking(o) { return !isFp(o) || FP_COOK.indexOf(o.fp.st) >= 0; }
+function fpClock(iso) { var t = Date.parse(iso || ''); return isFinite(t) ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''; }
+function fpLeftText(o) {
+  var t = Date.parse(o.fp.exp || ''); if (!isFinite(t)) return '';
+  var s = Math.round((t - nowMs()) / 1000);
+  if (s <= 0) return 'time is up';
+  return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2) + ' left';
+}
+function fpWhen(o) {
+  if (o.fp.type === 'own' && o.fp.ra) return 'rider at ' + fpClock(o.fp.ra);
+  if (o.fp.type === 'pickup' && o.fp.pu) return 'customer at ' + fpClock(o.fp.pu);
+  return '';
+}
+function fpBadge(o) {
+  if (!isFp(o)) return '';
+  var st = fpBusy[o.id] ? 'Sending…' : (FP_ST[o.fp.st] || o.fp.st);
+  return ' <span class="badge fp">Foodpanda · ' + esc(st) + '</span>' + (o.fp.rider === 'here' && ['accepted', 'prepared'].indexOf(o.fp.st) >= 0 ? ' <span class="badge Unpaid">Rider here</span>' : '');
+}
+function fpWaitingList() { return role === 'barista' && !isRole('waiter') ? orders.filter(fpWaiting).sort(function (a, b) { return a.id - b.id; }) : []; }
+function fpRowHtml(o) {
+  var busy = fpBusy[o.id] || o.fp.st !== 'new';
+  return '<div class="fp-row' + (o.fp.err ? ' err' : '') + '">' +
+    '<div class="fp-main"><h3><b class="fp-tag">FOODPANDA</b> <span class="num">#' + pad(o.no) + '</span> <span class="fp-code">' + esc(o.fp.code || o.fp.sc || '') + '</span>' +
+    (o.fp.cn ? ' · ' + esc(o.fp.cn) : '') + (o.fp.test ? ' <span class="badge Unpaid">TEST</span>' : '') + (o.fp.pre ? ' <span class="badge Unpaid">PRE-ORDER</span>' : '') + '</h3>' +
+    '<p>' + esc(itemsText(o)) + '</p>' +
+    '<p class="fp-meta">' + esc(FP_TYPE[o.fp.type] || 'Foodpanda') + (fpWhen(o) ? ', ' + esc(fpWhen(o)) : '') + ' · ' + money(o.total) +
+    ' · <b data-fp-left="' + o.id + '">' + esc(fpLeftText(o)) + '</b></p>' +
+    (o.fp.miss ? '<p class="fp-warn">' + o.fp.miss + (o.fp.miss > 1 ? ' items are' : ' item is') + ' not on our menu: check before accepting</p>' : '') +
+    (o.fp.err ? '<p class="fp-err">' + esc(o.fp.err) + '</p>' : '') + '</div>' +
+    '<div class="fp-acts">' + (busy
+      ? '<span class="fp-busy">' + esc(fpBusy[o.id] ? 'Sending…' : FP_ST[o.fp.st] || '') + '</span>'
+      : '<button type="button" class="btn primary" data-act="fp-accept" data-id="' + o.id + '">Accept</button>' +
+        '<button type="button" class="btn secondary" data-act="fp-reject" data-id="' + o.id + '">Reject</button>') + '</div></div>';
+}
+/* the bar at the top of the till: every Foodpanda order still waiting for an answer */
+function renderFp() {
+  var bar = $('fpBar'); if (!bar) return;
+  var L = fpWaitingList();
+  bar.classList.toggle('hidden', !L.length);
+  bar.innerHTML = L.map(fpRowHtml).join('');
+  var fresh = L.filter(function (o) { return o.fp.st === 'new' && !fpHeard[o.id]; });
+  L.forEach(function (o) { fpHeard[o.id] = 1; });
+  if (fresh.length) {
+    fpRingAt = Date.now(); ringFp();
+    toast(fresh.length === 1 ? 'New Foodpanda order #' + pad(fresh[0].no) + '. Accept or reject it.' : fresh.length + ' new Foodpanda orders', ALERT_MS);
+  }
+  if (L.length && !fpTimer) fpTimer = setInterval(fpTick, 1000);
+  else if (!L.length && fpTimer) { clearInterval(fpTimer); fpTimer = null; }
+}
+/* each second: the time left; every 30 s the bell again while an order still waits */
+function fpTick() {
+  var L = fpWaitingList();
+  if (!L.length) { renderFp(); return; }
+  [].forEach.call(document.querySelectorAll('[data-fp-left]'), function (el) {
+    var o = findOrder(el.getAttribute('data-fp-left')); if (o && o.fp) el.textContent = fpLeftText(o);
+  });
+  if (L.some(function (o) { return o.fp.st === 'new'; }) && Date.now() - fpRingAt > 30000) { fpRingAt = Date.now(); ringFp(); }
+}
+function askFpAccept(id) {
+  var o = findOrder(id); if (!fpWaiting(o) || o.fp.st !== 'new') return;
+  var first = o.fp.type === 'own' && o.fp.ra ? 'Rider time ' + fpClock(o.fp.ra) : o.fp.type === 'pickup' && o.fp.pu ? 'Customer time ' + fpClock(o.fp.pu) : '';
+  var picks = (first ? [['', first]] : []).concat([10, 15, 20, 30, 45].map(function (m) { return [String(m), m + ' min']; }));
+  var on = first ? '' : '20';
+  openModal('<h2 id="modalTitle">Accept Foodpanda #' + pad(o.no) + '?</h2>' +
+    '<p>' + esc(itemsText(o)) + '</p>' + (o.note ? '<p class="hint">' + esc(o.note) + '</p>' : '') +
+    (o.fp.miss ? '<p class="fp-warn">' + o.fp.miss + ' item(s) are not on our menu. Check the order before accepting.</p>' : '') +
+    '<label id="fpMinL">Ready in</label><div class="chips" id="fpMins" role="group" aria-labelledby="fpMinL">' + picks.map(function (p) {
+      return '<button type="button" data-act="fp-min" data-v="' + p[0] + '"' + (p[0] === on ? ' class="on"' : '') + '>' + esc(p[1]) + '</button>';
+    }).join('') + '</div>' +
+    '<div class="modal-actions"><button type="button" class="btn secondary" data-act="close-modal">Back</button>' +
+    '<button type="button" class="btn primary" data-act="fp-accept-go" data-id="' + o.id + '">Accept order</button></div>');
+}
+function askFpReject(id) {
+  var o = findOrder(id); if (!fpWaiting(o) || o.fp.st !== 'new') return;
+  var reasons = FP_REASONS.concat(o.fp.test ? [['TEST_ORDER', 'Test order']] : []);
+  openModal('<h2 id="modalTitle">Reject Foodpanda #' + pad(o.no) + '?</h2>' +
+    '<p>' + esc(itemsText(o)) + '</p><p>Foodpanda tells the customer and the order comes off the till.</p>' +
+    '<label id="fpWhyL">Why?</label><div class="chips" id="fpWhy" role="group" aria-labelledby="fpWhyL">' + reasons.map(function (r) {
+      return '<button type="button" data-act="fp-why" data-v="' + r[0] + '">' + esc(r[1]) + '</button>';
+    }).join('') + '</div>' +
+    '<input type="text" id="fpWhyMsg" placeholder="A word for Foodpanda (optional)" maxlength="120" aria-label="Message for Foodpanda">' +
+    '<div class="modal-actions"><button type="button" class="btn secondary" data-act="close-modal">Keep order</button>' +
+    '<button type="button" class="btn dark" data-act="fp-reject-go" data-id="' + o.id + '" id="fpRejectGo" disabled>Reject order</button></div>');
+}
+function fpPicked(boxId) { var b = $(boxId) && $(boxId).querySelector('button.on'); return b ? b.getAttribute('data-v') : null; }
+function fpSend(id, body) {
+  var o = findOrder(id); if (!o || fpBusy[id]) return;
+  if (!BACKEND || !token()) { toast('Foodpanda orders need the server. Check the internet.'); return; }
+  fpBusy[id] = 1; closeModal(); renderFp(); if (role === 'barista') renderOrdersTab();
+  body.token = token(); body.id = id; body.by = whoName();
+  api('pos_fp', body, function (err, res) {
+    delete fpBusy[id];
+    if (err) toast('Could not reach the server: ' + err.message + '. Try again.', ALERT_MS);
+    else if (!res.ok) toast(FP_ERR[res.error] || ('Foodpanda: ' + res.error), ALERT_MS);
+    else if (res.st === 'accepted') toast('Foodpanda #' + pad(o.no) + ' accepted. It goes to the kitchen.');
+    else if (res.st === 'rejected') toast('Foodpanda #' + pad(o.no) + ' rejected');
+    else if (res.st === 'accepting' || res.st === 'rejecting') toast('Foodpanda is slow to answer. The server keeps trying.', ALERT_MS);
+    else toast('Foodpanda said no: ' + (res.message || 'try again'), ALERT_MS);
+    runSync();
+    renderFp();
+  });
 }
 var SLIP_FONT = 'font-family:-apple-system,BlinkMacSystemFont,sans-serif;';
 function slipHead(o, title) {
@@ -2138,7 +2293,7 @@ function loadLog() {
 /* ---- the pass board on the owner's tablet: the kitchen works from paper, so the ages are watched here ---- */
 function renderPass() {
   var box = $('oPassList'); if (!box) return;
-  var open = orders.filter(function (o) { return isToday(o) && !o.servedAt && !o.adj; }).sort(function (a, b) { return a.id - b.id; }), late = 0;
+  var open = orders.filter(function (o) { return isToday(o) && !o.servedAt && !o.adj && fpCooking(o); }).sort(function (a, b) { return a.id - b.id; }), late = 0;
   box.innerHTML = open.map(function (o) {
     var mn = elapsedMin(o), cls = mn >= LATE_MIN ? ' late' : mn >= 8 ? ' slow' : ''; if (mn >= LATE_MIN) late++;
     return '<div class="kds-card' + cls + '"><div class="kds-head"><div class="kds-top"><span class="num kds-no">#' + pad(o.no) + '</span><span class="kds-age">' + Math.floor(mn) + ' min</span></div>' +
@@ -2157,7 +2312,7 @@ function billPlease(id) {
   var o = findOrder(id); if (!o || o.payment !== 'Unpaid') return;
   o.bill = nowMs(); stamp(o); commit('orders', o.id); refreshAll(); toast('The till has been asked for the bill of #' + pad(o.no));
 }
-var WAITER_NO = ['ask-void', 'confirm-void', 'ask-paid', 'paid-by', 'pay-method', 'paid-deal', 'paid-disc', 'paid-disc-apply', 'discount', 'apply-disc', 'charge', 'reprint', 'reprint-by', 'reslip', 'rekitchen', 'custom', 'move-add', 'move-del',
+var WAITER_NO = ['fp-accept', 'fp-reject', 'fp-accept-go', 'fp-reject-go', 'ask-void', 'confirm-void', 'ask-paid', 'paid-by', 'pay-method', 'paid-deal', 'paid-disc', 'paid-disc-apply', 'discount', 'apply-disc', 'charge', 'reprint', 'reprint-by', 'reslip', 'rekitchen', 'custom', 'move-add', 'move-del',
   'close-day', 'set-opening', 'loyal-add', 'count-ask', 'waste-ask', 'outs-ask', 'pay-now', 'vdel-ask'];
 function blockedForMe(act) {
   if ((!rolesOn && !(me && me.dev)) || role !== 'barista') return false;
@@ -4143,10 +4298,12 @@ function markPaid(id, method) {
 }
 function askVoid(id) {
   var o = findOrder(id); if (!o) return;
+  if (fpWaiting(o)) { toast('Accept or reject this Foodpanda order first (top of the screen)'); return; }
   if (o.adj) { toast('A change is already settled. Ring another change to reverse it.'); return; }
   if (liveAdjustments(o).length) { toast('This order has changes rung against it. Use Change to take the items off instead.'); return; }
   openModal('<h2 id="modalTitle">Void order #' + pad(o.no) + '?</h2>' +
     '<p>' + money(o.total) + ' comes out of the sales. The order stays on record for the owner.</p>' +
+    (isFp(o) ? '<p class="fp-warn">This does not cancel it on Foodpanda. If the customer must be told, call Foodpanda.</p>' : '') +
     '<label id="voidL">What happened?</label>' +
     '<div class="chips" id="voidReasons" role="group" aria-labelledby="voidL">' +
     ['Wrong items', 'Customer cancelled', 'Rung up twice', 'Other'].map(function (r) {
@@ -4282,13 +4439,13 @@ function tableCol(o) {
   return '<div class="row-table empty" title="No table"><span class="row-table-l">Table</span><b class="row-table-n">—</b></div>';
 }
 function unpaidRow(o, withChannel, sn) {
-  return '<div class="row unpaid' + (o.bill ? ' billed' : '') + '">' + snCol(sn || 1) + tableCol(o) + '<div class="row-main"><h3><span class="num">#' + pad(o.no) + '</span> ' + esc(o.customer) +
+  return '<div class="row unpaid' + (o.bill ? ' billed' : '') + '">' + snCol(sn || 1) + tableCol(o) + '<div class="row-main"><h3><span class="num">#' + pad(o.no) + '</span> ' + esc(o.customer) + fpBadge(o) +
     (o.bill ? ' <span class="badge Unpaid">Bill asked ' + Math.max(0, Math.round((nowMs() - o.bill) / 60000)) + ' min ago</span>' : '') + (o.servedAt ? ' <span class="badge Cash">Served</span>' : '') +
     (o.waiter && !isRole('waiter') ? ' <small>' + esc(o.waiter) + '</small>' : '') + '</h3>' +
     '<p>' + esc(itemsText(o)) + '</p>' + runNoteLine(o) + '<p>Rung ' + esc(dayText(o)) + ' at ' + esc(shortTime(o)) + (o.svc ? ', ' + esc(o.svc) : '') + (withChannel ? ', ' + esc(o.channel) : '') + '</p></div>' +
     '<div class="row-side"><span class="row-amt">' + n0(o.total) + '</span>' +
     '<button type="button" class="btn sm secondary" data-act="reslip" data-id="' + o.id + '">Print slip</button>' +
-    (rolesOn && !o.servedAt ? '<button type="button" class="btn sm secondary" data-act="served" data-id="' + o.id + '">Served</button>' : '') +
+    (rolesOn && !o.servedAt && fpCooking(o) ? '<button type="button" class="btn sm secondary" data-act="served" data-id="' + o.id + '">Served</button>' : '') +
     runNoteBtn(o) +
     '<button type="button" class="btn sm secondary" data-act="chg-ask" data-id="' + o.id + '">Change</button>' +
     (isRole('waiter') && !o.bill ? '<button type="button" class="btn sm primary" data-act="bill-ask" data-id="' + o.id + '">Bill please</button>' : '') +
@@ -5039,7 +5196,7 @@ function toggleDeal(id) {
 }
 
 function refreshAll() {
-  if (role === 'barista') { renderOrdersTab(); if (ui.tab === 'till') { renderTill(); renderSignoffs(); renderOuts(); } if (ui.tab === 'kitchen') renderKitchen(); }
+  if (role === 'barista') { renderFp(); renderOrdersTab(); if (ui.tab === 'till') { renderTill(); renderSignoffs(); renderOuts(); } if (ui.tab === 'kitchen') renderKitchen(); }
   else if (role === 'owner') { renderOwner(); renderAccounts(); renderDays(); renderStock(); renderPeople(); renderSignoffs(); renderOuts(); renderPass(); if (VENDORS_ON) renderShelf(); }
   if ($('vendorDelBtn')) $('vendorDelBtn').classList.toggle('hidden', !VENDORS_ON || !liveVendors().length);
 }
@@ -5601,6 +5758,26 @@ function onClick(ev) {
       if (el.getAttribute('data-v') === 'Other') $('voidOther').focus();
       break;
     case 'confirm-void': voidOrder(id); break;
+    case 'fp-accept': askFpAccept(id); break;
+    case 'fp-reject': askFpReject(id); break;
+    case 'fp-min':
+      [].forEach.call($('fpMins').querySelectorAll('button'), function (b) { b.classList.toggle('on', b === el); });
+      break;
+    case 'fp-why':
+      [].forEach.call($('fpWhy').querySelectorAll('button'), function (b) { b.classList.toggle('on', b === el); });
+      $('fpRejectGo').disabled = false;
+      break;
+    case 'fp-accept-go': {
+      var fpMin = fpPicked('fpMins');
+      fpSend(id, fpMin ? { action: 'accept', minutes: num(fpMin) } : { action: 'accept' });
+      break;
+    }
+    case 'fp-reject-go': {
+      var fpWhy = fpPicked('fpWhy');
+      if (!fpWhy) { toast('Pick a reason'); break; }
+      fpSend(id, { action: 'reject', reason: fpWhy, message: $('fpWhyMsg') ? $('fpWhyMsg').value.trim() : '' });
+      break;
+    }
     case 'ask-del-exp': askDelExpense(id); break;
     case 'exp-line-add':
       addExpLineRow(el.getAttribute('data-form') === 'o' ? 'o' : 'b');
