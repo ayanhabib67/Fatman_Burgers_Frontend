@@ -75,6 +75,7 @@
     </nav>
     <div class="top-actions">
       <button type="button" class="btn quiet hidden" data-act="who" id="whoBtn">Who is on?</button>
+      <button type="button" class="gas-pill hidden" data-gas="pill" id="gasPillB"></button>
       <button type="button" class="kp-warn hidden" data-act="kp-info" id="kpWarn">Kitchen printer offline</button>
       <button type="button" class="kp-warn hidden" data-act="sound-on" id="sndWarn">Waiter bell is off · tap</button>
       <button type="button" class="sync-pill" data-act="sync" id="syncB"><i></i><span>Ready</span></button>
@@ -355,6 +356,7 @@
         <span id="bizDayO" class="top-day"></span>
       </div>
       <div class="top-actions">
+        <button type="button" class="gas-pill hidden" data-gas="pill" id="gasPillO"></button>
         <button type="button" class="sync-pill" data-act="sync" id="syncO"><i></i><span>Ready</span></button>
         <button type="button" class="btn quiet onDark" data-act="logout">Lock</button>
       </div>
@@ -383,6 +385,7 @@
     <button type="button" data-otab="deals">Deals</button>
     <button type="button" data-otab="stock">Stock <b id="oTabLow" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="shelf" id="oTabShelfBtn">Shelf</button>
+    <button type="button" data-otab="gas">Gas</button>
     <button type="button" data-otab="settings">Settings</button>
   </nav>
 
@@ -554,6 +557,8 @@
     <div id="shelfList" class="rows"></div>
    </div>
 
+   <div id="oGas" class="hidden"></div>
+
    <div id="oSettings" class="hidden">
     <h2 class="h">Settings</h2>
     <div class="settings">
@@ -654,5 +659,6 @@
 <script src="/till/config.js"></script>
 <script src="/till/tax.js"></script>
 <script src="/till/app.js"></script>
+<script src="/till/gas.js"></script>
 </body>
 </html>

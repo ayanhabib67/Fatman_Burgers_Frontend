@@ -3262,8 +3262,8 @@ function showOTab(t) {
   ui.otab = t;
   $('ownerScreen').setAttribute('data-otab', t);
   [].forEach.call($('oTabs').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-otab') === t); });
-  if (t === 'pass') renderPass(); if (t === 'settings') { renderStaff(); loadLog(); loadWaiterPins(); renderKitchenOwner(); } if (t === 'deals') loadDeals();
-  ['today', 'pass', 'accounts', 'days', 'deals', 'stock', 'shelf', 'settings'].forEach(function (k) {
+  if (t === 'pass') renderPass(); if (t === 'settings') { renderStaff(); loadLog(); loadWaiterPins(); renderKitchenOwner(); } if (t === 'deals') loadDeals(); if (t === 'gas' && window.FATMAN_GAS) window.FATMAN_GAS.tab();
+  ['today', 'pass', 'accounts', 'days', 'deals', 'stock', 'shelf', 'settings', 'gas'].forEach(function (k) {
     var el = $('o' + k.charAt(0).toUpperCase() + k.slice(1)); if (el) el.classList.toggle('hidden', k !== t);
   });
   window.scrollTo(0, 0);
@@ -5740,5 +5740,10 @@ function init() {
   setInterval(fastSyncTick, 2000);
   loadMenuFromServer();
 }
+/* gas.js (the gas cylinders' scale, 11 Dec 2026) works through these */
+window.FATMAN_TILL = {
+  $: $, api: api, token: token, esc: esc, toast: toast, openModal: openModal, closeModal: closeModal, showOTab: showOTab,
+  role: function () { return authRole(); }, otab: function () { return ui.otab; }
+};
 init();
 })();
