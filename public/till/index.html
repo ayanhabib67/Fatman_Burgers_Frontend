@@ -71,6 +71,7 @@
       <button type="button" data-tab="sell" class="on">Sell</button>
       <button type="button" data-tab="orders">Orders <b id="tabUnpaid" class="tab-badge hidden">0</b></button>
       <button type="button" data-tab="till">Till</button>
+      <button type="button" data-tab="credit" id="creditTabBtn">Credit</button>
       <button type="button" data-tab="kitchen" id="kdsTab" class="hidden">Kitchen <b id="kdsLate" class="tab-badge hidden">0</b></button>
     </nav>
     <div class="top-actions">
@@ -141,6 +142,7 @@
           <button type="button" data-v="Cash" class="on">Cash</button>
           <button type="button" data-v="Card">Card</button>
           <button type="button" data-v="Transfer">Transfer</button>
+          <button type="button" data-v="Credit">Credit</button>
         </div>
         <div class="cash-in hidden" id="cashIn">
           <div class="cash-in-row">
@@ -243,6 +245,21 @@
       <div id="kdsList" class="kds"></div>
       <h2 class="h">Served, last few</h2>
       <div id="kdsDone" class="rows"></div>
+    </div>
+  </section>
+
+  <!-- CREDIT (14 Dec 2026): staff credit on the counter, behind the Credit PIN -->
+  <section id="tabCredit" class="page hidden">
+    <div class="page-in">
+      <form class="cr-lock" id="crLock" autocomplete="off">
+        <span class="cr-lock-ico" aria-hidden="true"></span>
+        <h2 class="cr-lock-t">Staff credit is locked</h2>
+        <p class="cr-lock-s">Enter the Credit PIN to see who ate what and what is still to settle. The owner's PIN works too.</p>
+        <input type="password" id="crPin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="Credit PIN" placeholder="4-digit PIN">
+        <button type="submit" class="btn primary" id="crOpen">Open staff credit</button>
+        <p class="hint">It locks again when you leave this tab, and after 10 minutes.</p>
+      </form>
+      <div id="crHere"></div>
     </div>
   </section>
 
@@ -381,6 +398,7 @@
     <button type="button" data-otab="today" class="on">Today</button>
     <button type="button" data-otab="pass">Pass <b id="oTabLate" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="accounts">Accounts <b id="oTabOwed" class="tab-badge hidden">0</b></button>
+    <button type="button" data-otab="credit">Credit <b id="oTabCredit" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="days">Close day</button>
     <button type="button" data-otab="deals">Deals</button>
     <button type="button" data-otab="stock">Stock <b id="oTabLow" class="tab-badge hidden">0</b></button>
@@ -499,6 +517,52 @@
       <input type="text" id="acctName" maxlength="40" placeholder="A person, a company, a delivery app">
       <button type="submit" class="btn secondary">Add account</button>
     </form>
+   </div>
+
+   <div id="oCredit" class="hidden">
+   <!-- one view for both: it sits here for the owner and moves into the counter's Credit tab there -->
+   <div id="creditView">
+    <div class="cr-head">
+      <div class="cr-title">
+        <h2 class="h">Staff credit</h2>
+        <p class="hint">Staff eat now and settle at month end, in cash or from salary.</p>
+      </div>
+      <div class="cr-head-r">
+        <div class="cr-month" role="group" aria-label="Which month">
+          <button type="button" data-act="credit-month" data-step="-1" aria-label="Month before"><i class="cr-arrow left" aria-hidden="true"></i></button>
+          <b id="creditMonthLbl"></b>
+          <button type="button" data-act="credit-month" data-step="1" id="creditNext" aria-label="Month after"><i class="cr-arrow" aria-hidden="true"></i></button>
+        </div>
+        <button type="button" class="btn sm secondary cr-counter" data-act="credit-lock">Lock</button>
+      </div>
+    </div>
+    <p class="cr-note hidden" id="creditNote"></p>
+    <div class="cr-sum" id="creditSum"></div>
+    <div class="h-row"><h2 class="h">Who ate what <span class="soft cr-tip" id="creditTip">Tap a name to see the list and settle</span></h2>
+      <span id="creditAll" class="credit-all hidden">
+        <button type="button" class="btn sm secondary" data-act="credit-copy-all">Copy month list</button>
+        <button type="button" class="btn sm secondary" data-act="credit-csv">Download CSV</button>
+      </span>
+    </div>
+    <div id="creditList" class="cr-list"></div>
+    <details class="cr-names cr-owner">
+      <summary><span>Names on the credit list <span class="soft" id="creditNamesN"></span></span><i class="cr-arrow down" aria-hidden="true"></i></summary>
+      <p class="hint">The counter adds a new name just by typing it. Waiters are always on the list; they are added and removed in Settings, Waiters.</p>
+      <div id="creditPeople" class="cr-chips"></div>
+      <div class="cr-add">
+        <input type="text" id="creditName" maxlength="40" placeholder="Add a name, for example Chef Akram" autocomplete="off" aria-label="Name to add">
+        <button type="button" class="btn sm secondary" data-act="credit-add">Add name</button>
+      </div>
+    </details>
+    <details class="cr-names cr-owner">
+      <summary><span>Credit PIN for the counter <span class="soft" id="creditPinState"></span></span><i class="cr-arrow down" aria-hidden="true"></i></summary>
+      <p class="hint">The counter's Credit tab opens with this PIN, and your Owner PIN opens it too. Give it only to whoever should see staff credit. At the counter they can settle in cash; cutting from salary stays with you.</p>
+      <div class="cr-add">
+        <input type="password" id="creditPinNew" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="New 4-digit PIN" autocomplete="off" aria-label="New Credit PIN">
+        <button type="button" class="btn sm secondary" data-act="credit-pin-save">Save PIN</button>
+      </div>
+    </details>
+   </div>
    </div>
 
    <div id="oDays" class="hidden">

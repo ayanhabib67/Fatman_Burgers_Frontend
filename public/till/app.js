@@ -306,7 +306,13 @@ function cleanOrder(o) {
   if (o.tax && typeof o.tax === 'object') o.tax = { rate: num(o.tax.rate), sale: num(o.tax.sale), tax: num(o.tax.tax) }; else delete o.tax;
   if (o.deal && typeof o.deal === 'object' && o.deal.bank) o.deal = { bank: txt(o.deal.bank, 20), card: txt(o.deal.card, 60), pct: num(o.deal.pct) }; else delete o.deal;
   if (o.u != null) o.u = num(o.u);
-  if (['Cash', 'Card', 'Transfer', 'Unpaid'].indexOf(o.payment) < 0) o.payment = 'Unpaid';
+  if (['Cash', 'Card', 'Transfer', 'Unpaid', 'Credit'].indexOf(o.payment) < 0) o.payment = 'Unpaid';
+  if (o.credit && typeof o.credit === 'object' && txt(o.credit.name, 40)) {
+    var cr = { id: num(o.credit.id), name: txt(o.credit.name, 40) }, cp = o.credit.paid;
+    if (cp && typeof cp === 'object' && (cp.by === 'Cash' || cp.by === 'Salary')) cr.paid = { by: cp.by, iso: txt(cp.iso, 10), at: num(cp.at), who: txt(cp.who, 30) };
+    o.credit = cr;
+  } else delete o.credit;
+  if (o.payment === 'Credit' && !o.credit) o.payment = 'Unpaid';
   o.customer = txt(o.customer, 60) || 'Walk-in'; o.channel = txt(o.channel, 30) || 'Counter';
   if (o.phone != null) { o.phone = phoneDigits(o.phone); if (o.phone.length < 7) delete o.phone; }
   if (o.reward != null) { o.reward = txt(o.reward, 40); if (!o.reward) delete o.reward; }
@@ -619,7 +625,7 @@ function prune() {
   var cut = minDay();
   orders = orders.filter(function (o) {
     var day = o.paidIso && o.paidIso > o.iso ? o.paidIso : o.iso;   /* an old tab paid today still counts in today's drawer */
-    return !(day && day < cut && o.payment !== 'Unpaid' && !outbox['orders:' + o.id]);
+    return !(day && day < cut && o.payment !== 'Unpaid' && !creditOpen(o) && !outbox['orders:' + o.id]);
   });
   expenses = expenses.filter(function (e) { return !(e.iso && e.iso < cut && !outbox['expenses:' + e.id]); });
   voided = voided.filter(function (v) { var d = v.voidedIso || v.iso; return !(d && d < cut && !outbox['voided:' + v.id]); });
@@ -630,6 +636,7 @@ function prune() {
 }
 function checkPinVersions(pv) {
   if (!pv) return;
+  pinVersions = pv;   /* pv.credit says whether the owner has set a Credit PIN */
   var changed = false;
   Object.keys(auth.roles).forEach(function (r) {
     /* that role's PIN was changed somewhere: this device must confirm the new one online at its next unlock */
@@ -1069,6 +1076,7 @@ function logout(msg, forced) {
     document.body.removeAttribute('data-me');
   } else if (rolesOn && me) meOut(true);
   hideStation();
+  lockCredit(true);
   role = null;
   if (CAMERAS) { basketPanel = false; basketData = { open: [], left: [] }; if ($('basketOwnerBack')) $('basketOwnerBack').classList.add('hidden'); renderBaskets(); }
   pin = ''; sessionPin = ''; setWho(''); ui.waiter = '';
@@ -1564,8 +1572,9 @@ function renderCart(tick) {
   $('cartTotal').textContent = n0(t.total);
   if (tick) bump($('cartTotal'), 'tick');
   var ca = channelAccount();
-  $('chargeLbl').textContent = ca ? 'Put on the ' + ca.name + ' account' : 'Charge ' + money(t.total);
-  $('chargeBtn').querySelector('small').textContent = ca ? money(t.total) + ', prints an order slip' : 'prints the receipt';
+  var onCredit = !ca && ui.payment === 'Credit';
+  $('chargeLbl').textContent = ca ? 'Put on the ' + ca.name + ' account' : onCredit ? 'Put on credit · ' + money(t.total) : 'Charge ' + money(t.total);
+  $('chargeBtn').querySelector('small').textContent = ca ? money(t.total) + ', prints an order slip' : onCredit ? 'pick whose credit, settled at month end' : 'prints the receipt';
   $('paySeg').classList.toggle('hidden', !!ca);
   renderCashIn(t.total);
   $('payNowBtn').classList.toggle('hidden', !ca);
@@ -2157,7 +2166,7 @@ function billPlease(id) {
   var o = findOrder(id); if (!o || o.payment !== 'Unpaid') return;
   o.bill = nowMs(); stamp(o); commit('orders', o.id); refreshAll(); toast('The till has been asked for the bill of #' + pad(o.no));
 }
-var WAITER_NO = ['ask-void', 'confirm-void', 'ask-paid', 'paid-by', 'pay-method', 'paid-deal', 'paid-disc', 'paid-disc-apply', 'discount', 'apply-disc', 'charge', 'reprint', 'reprint-by', 'reslip', 'rekitchen', 'custom', 'move-add', 'move-del',
+var WAITER_NO = ['credit-pick', 'credit-new', 'credit-settle', 'credit-settle-go', 'credit-add', 'credit-del', 'ask-void', 'confirm-void', 'ask-paid', 'paid-by', 'pay-method', 'paid-deal', 'paid-disc', 'paid-disc-apply', 'discount', 'apply-disc', 'charge', 'reprint', 'reprint-by', 'reslip', 'rekitchen', 'custom', 'move-add', 'move-del',
   'close-day', 'set-opening', 'loyal-add', 'count-ask', 'waste-ask', 'outs-ask', 'pay-now', 'vdel-ask'];
 function blockedForMe(act) {
   if ((!rolesOn && !(me && me.dev)) || role !== 'barista') return false;
@@ -2293,6 +2302,10 @@ function confirmOrder(payment, acctWho, preId, okId, noGot) {
   applyOrderTax(o);
   if (got && got >= cashDue(o.total)) o.cash = { got: got, back: got - cashDue(o.total) };
   if (acctWho && acctWho.acct) o.acct = acctWho.acct;
+  if (payment === 'Credit') {
+    if (!acctWho || !acctWho.credit) { toast('Whose credit is it?'); seq--; return; }
+    o.credit = copy(acctWho.credit); o.paidAt = o.time; o.paidDate = o.date; o.paidIso = o.iso;
+  }
   if (ui.deal) o.deal = copy(ui.deal);
   var onote = $('orderNote') ? txt($('orderNote').value, 160).trim() : '';
   if (onote) o.note = onote;
@@ -2320,7 +2333,7 @@ function confirmOrder(payment, acctWho, preId, okId, noGot) {
   if (payment === 'Unpaid') printSlip(o, true); else printReceipt(o, true);
   resetOrderForm(); closeSheet(); refreshAll();
   if (o.cash) showDone(o.no, 'Paid by cash · give back ' + n0(o.cash.back) + ' PKR', 2600);
-  else showDone(o.no, payment === 'Unpaid' ? 'On account: ' + o.customer : 'Paid by ' + payment.toLowerCase());
+  else showDone(o.no, payment === 'Unpaid' ? 'On account: ' + o.customer : payment === 'Credit' ? 'On credit: ' + o.credit.name : 'Paid by ' + payment.toLowerCase());
 }
 /* ====== ACCOUNTS: who owes what ====== */
 function liveAccounts() {
@@ -2469,6 +2482,395 @@ function renderAccounts() {
   $('oTabOwed').textContent = list.length; $('oTabOwed').classList.toggle('hidden', !list.length);
 }
 
+/* ====== CREDIT (14 Dec 2026): staff eat now and settle at month end ======
+   A Credit order is rung like any other and goes to the kitchen, but one of the staff owes its money:
+   o.credit = {id, name}. It counts in sales at the menu price (no tax) and never in the drawer.
+   At month end the owner settles it: cash handed over (recorded as cash put in that day, so the drawer
+   stays right) or cut from salary (no cash moves). A settled order keeps o.credit.paid = {by, iso, at, who}.
+   Who can eat on credit: every waiter, plus anyone the owner adds here (people with role 'staff'). */
+var creditCb = null, creditMonth = '', creditShow = {}, creditHist = { month: '', orders: [], state: '' };
+function creditOpen(o) { return !!(o && o.payment === 'Credit' && o.credit && !o.credit.paid); }
+function creditPeople() {
+  return livePeople('waiter').concat(livePeople('staff')).sort(function (a, b) { return a.name.localeCompare(b.name); });
+}
+/* The counter types the name. Someone who has been on credit before comes up below as they type
+   ("Wa" shows Wahab); a name nobody has used yet opens a new credit and is offered from then on. */
+function creditKey(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+function creditOpenBy() {
+  var by = {};
+  orders.forEach(function (o) { if (creditOpen(o)) { var k = o.credit.id || creditKey(o.credit.name); by[k] = (by[k] || 0) + o.total; } });
+  return by;
+}
+function creditMatches(q) {
+  var k = creditKey(q), used = {};
+  orders.forEach(function (o) { if (o.payment === 'Credit' && o.credit) { var n = creditKey(o.credit.name); used[n] = (used[n] || 0) + 1; } });
+  return creditPeople().filter(function (p) { return !k || creditKey(p.name).indexOf(k) >= 0; }).sort(function (a, b) {
+    var ka = creditKey(a.name), kb = creditKey(b.name);
+    var sa = k && ka.indexOf(k) === 0 ? 0 : 1, sb = k && kb.indexOf(k) === 0 ? 0 : 1;   /* "Wa" puts Wahab before Rizwan */
+    return sa - sb || (used[kb] || 0) - (used[ka] || 0) || a.name.localeCompare(b.name);
+  }).slice(0, 8);
+}
+function askCredit(cb) {
+  if (isRole('waiter')) { toast('Credit is put on at the till'); return; }
+  creditCb = cb;
+  openModal('<h2 id="modalTitle">Whose credit?</h2>' +
+    '<p>Type the name. Anyone already on credit comes up below as you type.</p>' +
+    '<input type="text" id="creditWho" class="credit-who" maxlength="40" placeholder="Name, for example Wahab" autocomplete="off" autocapitalize="words" aria-controls="creditSug">' +
+    '<div class="credit-sug" id="creditSug" role="listbox" aria-label="Names on credit"></div>' +
+    '<button type="button" class="btn primary" data-act="credit-new" id="creditNew" disabled>Type a name</button>' +
+    '<button type="button" class="btn quiet" data-act="close-modal">Cancel</button>');
+  var inp = $('creditWho');
+  inp.addEventListener('input', renderCreditSug);
+  inp.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var first = $('creditSug').querySelector('button');
+    if (first && creditKey(inp.value)) first.click(); else takeTypedCredit();
+  });
+  renderCreditSug();
+  setTimeout(function () { if ($('creditWho')) $('creditWho').focus(); }, 60);
+}
+function renderCreditSug() {
+  if (!$('creditWho')) return;
+  var q = $('creditWho').value, k = creditKey(q), list = creditMatches(q), open = creditOpenBy();
+  var exact = list.filter(function (p) { return creditKey(p.name) === k; })[0];
+  $('creditSug').innerHTML = list.map(function (p) {
+    var n = p.name, at = k ? creditKey(n).indexOf(k) : -1, owes = open[p.id] || open[creditKey(n)] || 0;
+    var shown = at >= 0 ? esc(n.slice(0, at)) + '<b>' + esc(n.slice(at, at + k.length)) + '</b>' + esc(n.slice(at + k.length)) : esc(n);
+    return '<button type="button" role="option" data-act="credit-pick" data-id="' + num(p.id) + '"><span>' + shown + '</span>' +
+      '<small>' + (p.role === 'waiter' ? 'Waiter' : 'Staff') + (owes ? ' · ' + n0(owes) + ' on credit' : '') + '</small></button>';
+  }).join('') || (k ? '' : '<p class="hint">Nobody is on credit yet. Type a name to open one.</p>');
+  var btn = $('creditNew'), quiet = !!k && !exact && list.length > 0;   /* a near name is listed: opening a new credit is the second choice */
+  btn.disabled = !k;
+  btn.className = 'btn ' + (quiet ? 'secondary' : 'primary');
+  btn.textContent = !k ? 'Type a name' : exact ? 'Put on ' + exact.name + '\'s credit' : (quiet ? '+ Someone new: ' : 'New credit: ') + q.trim().replace(/\s+/g, ' ');
+}
+/* Use what was typed: the person of that name, or a new one (a removed one of that name comes back, with their history). */
+function takeTypedCredit() {
+  if (!$('creditWho')) return;
+  var name = txt($('creditWho').value, 40).trim().replace(/\s+/g, ' '), k = creditKey(name);
+  if (!k) { toast('Type a name'); return; }
+  var p = creditPeople().filter(function (x) { return creditKey(x.name) === k; })[0];
+  if (!p) {
+    p = more.people.filter(function (x) { return x.deleted && x.role === 'staff' && creditKey(x.name) === k; })[0] || null;
+    if (p) delete p.deleted;
+    else { p = { id: newId(), name: name, role: 'staff', u: 0 }; more.people.push(p); }
+    stamp(p); commit('people', p.id);
+  }
+  pickCredit(p.id);
+}
+function pickCredit(id) {
+  var p = personById(id), cb = creditCb;
+  creditCb = null; closeModal();
+  if (p && cb) cb({ id: p.id, name: p.name });
+}
+/* Pay at the end, then it turns out to be a staff meal: put the open order on their credit. */
+function markCredit(id, p) {
+  var o = findOrder(id);
+  if (!o) { toast('Order not found'); return; }
+  if (o.payment !== 'Unpaid') { toast('Order #' + pad(o.no) + ' is already paid'); return; }
+  if (o.deal) { toast(o.deal.bank + ' card deal: order #' + pad(o.no) + ' can only be paid by card'); return; }
+  o.payment = 'Credit'; o.credit = { id: p.id, name: p.name }; delete o.payBy; delete o.cash;
+  applyOrderTax(o); o.paidAt = timeNow(); o.paidDate = localeDay(); o.paidIso = isoNow();
+  stamp(o); commit('orders', o.id); refreshAll(); printReceipt(o);
+  toast('Order #' + pad(o.no) + ' put on ' + p.name + '\'s credit, ' + money(o.total));
+}
+function shiftMonth(m, d) { var p = m.split('-'), x = new Date(+p[0], +p[1] - 1 + d, 1); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2); }
+function creditMonthNow() { return creditMonth || curMonth(); }
+/* This month is on the device. An earlier month comes from the server, with this device's newer copies on top. */
+function loadCreditMonth(m) {
+  creditMonth = m; creditShow = {};
+  if (m === curMonth()) { creditHist = { month: '', orders: [], state: '' }; renderCredit(); return; }
+  creditHist = { month: m, orders: [], state: 'loading' }; renderCredit();
+  if (!BACKEND || !token()) { creditHist.state = 'local'; renderCredit(); return; }
+  /* only the Credit orders of that month; the counter shows the pass its Credit PIN gave it */
+  api('pos_credit_month', { token: token(), month: m, pass: role === 'owner' ? '' : creditPass }, function (err, res) {
+    if (creditHist.month !== m) return;
+    if (res && res.error === 'credit_locked') { lockCredit(true); toast('Staff credit locked again. Enter the Credit PIN.'); return; }
+    if (err || !res || !res.ok) creditHist.state = 'error';
+    else {
+      var gone = {}; (res.voided || []).forEach(function (v) { if (v && v.id != null) gone[Number(v.id)] = 1; });
+      creditHist.orders = cleanList(copy(res.orders || []), cleanOrder).filter(function (o) { return !gone[o.id]; });
+      creditHist.state = res.truncated ? 'truncated' : 'ok';
+    }
+    if ((role === 'owner' && ui.otab === 'credit') || (role === 'barista' && ui.tab === 'credit' && creditUnlocked())) renderCredit();
+  });
+}
+/* ---- the counter's Credit tab (14 Dec 2026) ----
+   Locked until the Credit PIN (or the Owner PIN) is entered; the server checks it and gives this device a
+   pass. It locks again on leaving the tab, on Lock, and after 10 minutes. The counter sees every month and
+   may settle in cash (that is cash put in the drawer); names, the PIN and cutting from salary stay with the owner. */
+var creditPass = '', creditPassUntil = 0, creditLockTimer = null, pinVersions = null;
+var CREDIT_OPEN_MS = 10 * 60000;
+function creditUnlocked() { return role === 'owner' || (role === 'barista' && !!creditPass && Date.now() < creditPassUntil); }
+function placeCreditView(counter) {
+  var v = $('creditView'), box = counter ? $('crHere') : $('oCredit');
+  if (v && box && v.parentNode !== box) box.appendChild(v);
+  if (v) v.classList.toggle('counter', !!counter);
+}
+function renderCounterCredit() {
+  if (role !== 'barista' || !$('crLock')) return;
+  var open = creditUnlocked();
+  if (!open && creditPass) { lockCredit(true); return; }   /* the 10 minutes ran out: lockCredit draws the lock */
+  $('crLock').classList.toggle('hidden', open);
+  $('crHere').classList.toggle('hidden', !open);
+  if (open) { placeCreditView(true); renderCredit(); return; }
+  $('crPin').value = '';
+  setTimeout(function () { if (ui.tab === 'credit' && $('crPin') && !creditUnlocked()) $('crPin').focus(); }, 60);
+}
+function unlockCredit() {
+  if (role !== 'barista') return;
+  var pinv = $('crPin').value.trim();
+  if (!/^\d{4}$/.test(pinv)) { toast('Enter the 4-digit Credit PIN'); return; }
+  if (!BACKEND || !token()) { toast('Staff credit opens only when the till is connected to the server'); return; }
+  $('crOpen').disabled = true;
+  api('pos_credit_unlock', { token: token(), pin: pinv }, function (err, res) {
+    $('crOpen').disabled = false; $('crPin').value = '';
+    if (err || !res) { toast('No internet: the Credit PIN is checked by the server'); return; }
+    if (!res.ok) {
+      toast(res.error === 'locked' ? 'Locked for ' + waitText(res.wait) + ' after wrong PINs' : res.error === 'not_set_up' ? 'The owner has not set a Credit PIN yet' : 'That PIN is not right');
+      if ($('crPin')) $('crPin').focus();
+      return;
+    }
+    creditPass = String(res.pass || '');
+    creditPassUntil = Date.now() + Math.min(CREDIT_OPEN_MS, num(res.mins) * 60000 || CREDIT_OPEN_MS);
+    clearTimeout(creditLockTimer);
+    creditLockTimer = setTimeout(function () { if (creditPass && !creditUnlocked()) { lockCredit(true); toast('Staff credit locked after 10 minutes'); } }, CREDIT_OPEN_MS + 500);
+    creditMonth = ''; creditShow = {}; creditHist = { month: '', orders: [], state: '' };
+    if (ui.tab === 'credit') renderCounterCredit();
+  });
+}
+function lockCredit(quiet) {
+  var was = !!creditPass;
+  creditPass = ''; creditPassUntil = 0; clearTimeout(creditLockTimer); creditLockTimer = null;
+  creditShow = {}; creditMonth = ''; creditHist = { month: '', orders: [], state: '' };
+  if (creditSettling && role !== 'owner') { creditSettling = null; closeModal(); }
+  if (role === 'barista' && ui.tab === 'credit') renderCounterCredit();
+  if (was && !quiet) toast('Staff credit locked');
+}
+/* the owner sets the counter's Credit PIN; the server keeps only its hash */
+function saveCreditPin() {
+  if (role !== 'owner') return;
+  var pinv = $('creditPinNew').value.trim();
+  if (!/^\d{4}$/.test(pinv)) { toast('The Credit PIN must be 4 digits'); return; }
+  if (!BACKEND || !token()) { toast('No internet: the PIN is kept on the server'); return; }
+  api('pos_set_pin', { token: token(), role: 'credit', pin: pinv }, function (err, res) {
+    if (err || !res) { toast('No internet: the PIN was not saved'); return; }
+    if (!res.ok) { toast('The Credit PIN was not saved'); return; }
+    $('creditPinNew').value = ''; pinVersions = res.pv || pinVersions; renderCredit();
+    toast('Credit PIN saved. The counter uses it from now on.');
+  });
+}
+function creditOrders(m) {
+  var byId = {};
+  if (creditHist.month === m) creditHist.orders.forEach(function (o) { byId[o.id] = o; });
+  orders.forEach(function (o) { if ((o.iso || '').slice(0, 7) === m) byId[o.id] = o; });
+  return Object.keys(byId).map(function (k) { return byId[k]; }).filter(function (o) { return o.payment === 'Credit' && o.credit && !o.adj; });
+}
+function creditGroups(m) {
+  var g = {}, list = [];
+  creditOrders(m).forEach(function (o) {
+    var key = o.credit.id ? 'p' + o.credit.id : 'n' + o.credit.name.toLowerCase();
+    if (!g[key]) { g[key] = { key: key, id: o.credit.id, name: o.credit.name, total: 0, open: 0, cash: 0, salary: 0, orders: [] }; list.push(g[key]); }
+    var x = g[key]; x.total += o.total; x.orders.push(o);
+    if (!o.credit.paid) x.open += o.total; else if (o.credit.paid.by === 'Cash') x.cash += o.total; else x.salary += o.total;
+  });
+  list.forEach(function (x) { x.orders.sort(function (a, b) { return a.id - b.id; }); });
+  list.sort(function (a, b) { return b.total - a.total; });
+  return list;
+}
+function creditGroup(key) { return creditGroups(creditMonthNow()).filter(function (x) { return x.key === key; })[0] || null; }
+function creditDay(o) {
+  if (!o.iso) return o.date || '';
+  var p = o.iso.split('-');
+  return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+function creditState(o) {
+  if (!o.credit.paid) return '<span class="badge Credit">To settle</span>';
+  return '<span class="badge Settled">' + (o.credit.paid.by === 'Cash' ? 'Paid cash' : 'From salary') + '</span>';
+}
+function creditStateText(o) { return !o.credit.paid ? 'to settle' : o.credit.paid.by === 'Cash' ? 'paid cash ' + o.credit.paid.iso : 'cut from salary ' + o.credit.paid.iso; }
+/* The page, top to bottom: the month, one summary (what is still to settle), a card per person that opens
+   to show what they ate and the Settle button, and the names list folded away at the bottom. */
+function renderCredit() {
+  if (!$('creditList')) return;
+  if (role === 'owner') placeCreditView(false);
+  var m = creditMonthNow(), list = creditGroups(m), tot = 0, open = 0, cash = 0, sal = 0, n = 0, h = '';
+  list.forEach(function (x) { tot += x.total; open += x.open; cash += x.cash; sal += x.salary; n += x.orders.length; });
+  var openPeople = {}, other = 0, otherMonth = '', otherMonths = {};
+  orders.forEach(function (o) {
+    if (!creditOpen(o)) return;
+    openPeople[o.credit.id || o.credit.name] = 1;
+    var om = (o.iso || '').slice(0, 7);
+    if (om && om !== m) { other += o.total; otherMonths[om] = 1; if (!otherMonth || om < otherMonth) otherMonth = om; }
+  });
+  var otherOne = Object.keys(otherMonths).length === 1;
+  var mon = monthLabel(m), monShort = mon.split(' ')[0];
+  $('creditMonthLbl').textContent = mon;
+  $('creditNext').disabled = m >= curMonth();
+  var st = creditHist.month === m ? creditHist.state : '', note = '';
+  if (st === 'loading') note = 'Loading ' + mon + ' from the server…';
+  else if (st === 'error') note = 'Could not load ' + mon + ' from the server. This shows only what this device holds.';
+  else if (st === 'local') note = 'This shows only what this device holds.';
+  else if (st === 'truncated') note = 'The server sent only part of ' + mon + '.';
+  $('creditNote').textContent = note; $('creditNote').classList.toggle('hidden', !note);
+  /* the summary */
+  var otherLine = other ? '<button type="button" class="cr-other" data-act="credit-goto" data-m="' + esc(otherMonth) + '">' +
+    (otherOne ? 'Still to settle from ' + esc(monthLabel(otherMonth)) : 'Still to settle from other months') + ': <b class="num">' + n0(other) + '</b> PKR' +
+    '<span class="cr-go">' + (otherOne ? 'Open' : 'Open the oldest') + '</span><i class="cr-arrow" aria-hidden="true"></i></button>' : '';
+  if (!list.length) {
+    $('creditSum').innerHTML = otherLine;
+  } else {
+    var who = list.map(function (x) { return x.name; });
+    var whoTxt = who.length <= 3 ? who.join(', ') : who.slice(0, 2).join(', ') + ' and ' + (who.length - 2) + ' more';
+    var done = !open;
+    $('creditSum').innerHTML =
+      '<div class="cr-sum-card' + (done ? ' clear' : '') + '">' +
+        '<div class="cr-sum-main">' +
+          '<span class="cr-k">' + (done ? 'All settled' : 'Still to settle') + '</span>' +
+          '<p class="cr-big"><b class="num">' + n0(done ? tot : open) + '</b> PKR</p>' +
+          '<p class="cr-sub">' + esc(whoTxt) + ' · ' + n + (n === 1 ? ' order' : ' orders') + ' in ' + esc(monShort) + '</p>' +
+        '</div>' +
+        '<div class="cr-sum-side">' +
+          '<div class="cr-kv"><span>Eaten in ' + esc(monShort) + '</span><b class="num">' + n0(tot) + '</b></div>' +
+          '<div class="cr-kv"><span>Paid in cash</span><b class="num">' + n0(cash) + '</b></div>' +
+          '<div class="cr-kv"><span>Cut from salary</span><b class="num">' + n0(sal) + '</b></div>' +
+          '<div class="cr-kv due"><span>Still to settle</span><b class="num">' + n0(open) + '</b></div>' +
+        '</div>' +
+      '</div>' + otherLine;
+  }
+  /* a card per person */
+  list.forEach(function (x) {
+    var on = !!creditShow[x.key], last = x.orders[x.orders.length - 1];
+    var state = !x.open ? '<small class="cr-st ok">Settled</small>'
+      : x.open < x.total ? '<small class="cr-st due">' + n0(x.open) + ' to settle</small>'
+      : '<small class="cr-st due">To settle</small>';
+    h += '<div class="cr-card' + (on ? ' open' : '') + (x.open ? '' : ' settled') + '">' +
+      '<button type="button" class="cr-top" data-act="credit-view" data-key="' + esc(x.key) + '" aria-expanded="' + on + '">' +
+        '<span class="cr-av" aria-hidden="true">' + esc((x.name.trim()[0] || '?').toUpperCase()) + '</span>' +
+        '<span class="cr-who"><b>' + esc(x.name) + '</b><small>' + x.orders.length + (x.orders.length === 1 ? ' order' : ' orders') +
+          (last ? ' · last on ' + esc(creditDay(last)) : '') + '</small></span>' +
+        '<span class="cr-amt"><b class="num">' + n0(x.total) + '</b>' + state + '</span>' +
+        '<i class="cr-arrow down" aria-hidden="true"></i>' +
+      '</button>';
+    if (on) {
+      h += '<div class="cr-body">' + x.orders.map(function (o) {
+        return '<div class="cr-line">' +
+          '<span class="cr-d"><b>' + esc(creditDay(o)) + '</b><small>' + esc(shortTime(o)) + ' · #' + pad(o.no) + '</small></span>' +
+          '<span class="cr-items">' + esc(itemsText(o)) + '</span>' +
+          '<b class="num cr-la">' + n0(o.total) + '</b>' + creditState(o) + '</div>';
+      }).join('') +
+        '<div class="cr-foot"><span class="cr-tot">Total for ' + esc(mon) + ' <b class="num">' + n0(x.total) + '</b> PKR</span>' +
+        '<span class="cr-acts"><button type="button" class="btn sm secondary" data-act="credit-copy" data-key="' + esc(x.key) + '">Copy list</button>' +
+        (x.open ? '<button type="button" class="btn sm primary" data-act="credit-settle" data-key="' + esc(x.key) + '">Settle ' + n0(x.open) + '</button>' : '') +
+        '</span></div></div>';
+    }
+    h += '</div>';
+  });
+  $('creditList').innerHTML = h || emptyLane('Nothing on credit', 'Nobody ate on credit in ' + mon + '. At the counter, pick Credit as the payment and type the name.', 'idle');
+  $('creditAll').classList.toggle('hidden', !list.length);
+  $('creditTip').classList.toggle('hidden', !list.length);
+  /* the names list */
+  var ppl = '', cnt = 0;
+  livePeople('staff').forEach(function (p) {
+    cnt++;
+    ppl += '<span class="cr-chip">' + esc(p.name) +
+      '<button type="button" data-act="credit-del" data-id="' + num(p.id) + '" aria-label="Remove ' + esc(p.name) + '" title="Remove">&times;</button></span>';
+  });
+  livePeople('waiter').forEach(function (p) { cnt++; ppl += '<span class="cr-chip waiter">' + esc(p.name) + ' <small>Waiter</small></span>'; });
+  $('creditPeople').innerHTML = ppl || '<p class="hint">No names yet.</p>';
+  $('creditNamesN').textContent = '(' + cnt + ')';
+  $('creditPinState').textContent = pinVersions && num(pinVersions.credit) > 0 ? '(set)' : pinVersions ? '(not set yet: only your Owner PIN opens it)' : '';
+  var k = Object.keys(openPeople).length;
+  $('oTabCredit').textContent = k; $('oTabCredit').classList.toggle('hidden', !k);
+}
+function creditText(x, m) {
+  var L = ['Staff credit: ' + x.name + ', ' + monthLabel(m), ''];
+  x.orders.forEach(function (o) { L.push(creditDay(o) + ' ' + shortTime(o) + '  #' + pad(o.no) + '  ' + itemsText(o) + '  ' + n0(o.total) + '  (' + creditStateText(o) + ')'); });
+  L.push('', 'Total: ' + money(x.total));
+  if (x.open) L.push('Still to settle: ' + money(x.open));
+  return L.join('\n');
+}
+function creditMonthText(m) {
+  var list = creditGroups(m), tot = 0, open = 0, L = [BRAND.name + ' staff credit, ' + monthLabel(m), ''];
+  list.forEach(function (x, i) {
+    tot += x.total; open += x.open;
+    L.push((i + 1) + '. ' + x.name + ': ' + money(x.total) + (x.open ? ' (' + n0(x.open) + ' to settle)' : ''));
+    x.orders.forEach(function (o) { L.push('    ' + creditDay(o) + ' ' + shortTime(o) + '  #' + pad(o.no) + '  ' + itemsText(o) + '  ' + n0(o.total)); });
+  });
+  L.push('', 'Total: ' + money(tot), 'Still to settle: ' + money(open));
+  return L.join('\n');
+}
+function creditCsv(m) {
+  var rows = [['Person', 'Date', 'Time', 'Order', 'Items', 'Amount', 'Status', 'Settled on', 'Settled by']];
+  creditGroups(m).forEach(function (x) {
+    x.orders.forEach(function (o) {
+      var pd = o.credit.paid;
+      rows.push([x.name, o.iso || o.date, shortTime(o), o.no, itemsText(o), o.total, !pd ? 'To settle' : pd.by === 'Cash' ? 'Paid cash' : 'Cut from salary', pd ? pd.iso : '', pd ? pd.who : '']);
+    });
+  });
+  download(BRAND.filePrefix + '-staff-credit-' + m + '.csv', rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n'), 'text/csv');
+}
+var creditSettling = null;
+function askCreditSettle(key) {
+  if (!creditUnlocked()) { lockCredit(true); return; }
+  var x = creditGroup(key); if (!x) return;
+  var mine = role === 'owner';   /* the counter settles in cash only */
+  var open = x.orders.map(function (o) { return findOrder(o.id); }).filter(creditOpen);
+  if (!open.length) { toast('Nothing of ' + x.name + '\'s is waiting to be settled on this device'); return; }
+  creditSettling = { key: key, name: x.name };
+  var sum = sumOf(open, function (o) { return o.total; });
+  openModal('<h2 id="modalTitle">Settle ' + esc(x.name) + '\'s credit</h2><p>' + esc(monthLabel(creditMonthNow())) + '. Untick any order that is not being settled now.</p>' +
+    '<div class="pick" id="crList">' + open.map(function (o) {
+      return '<label><input type="checkbox" checked data-id="' + o.id + '" data-amt="' + o.total + '"><span>#' + pad(o.no) + ', ' + esc(creditDay(o)) + ' ' + esc(shortTime(o)) + '</span><b class="num">' + n0(o.total) + '</b></label>';
+    }).join('') + '</div>' +
+    '<div class="close-line sum"><span>Being settled</span><b id="crTotal">' + n0(sum) + '</b></div>' +
+    '<div class="pay-pick cr-pay' + (mine ? '' : ' one') + '"><button type="button" class="btn secondary" data-act="credit-settle-go" data-v="Cash">Cash received</button>' +
+    (mine ? '<button type="button" class="btn secondary" data-act="credit-settle-go" data-v="Salary">Cut from salary</button>' : '') + '</div>' +
+    '<p class="hint">' + (mine ? 'Cash received goes into today\'s drawer as cash put in. Cut from salary does not touch the drawer.'
+      : 'Take the cash first: it goes into this drawer as cash put in. If it is to be cut from salary, leave it for the owner.') + '</p>' +
+    '<button type="button" class="btn quiet" data-act="close-modal">Not now</button>');
+  $('crList').addEventListener('change', function () {
+    $('crTotal').textContent = n0(sumOf([].slice.call($('crList').querySelectorAll('input:checked')), function (b) { return num(b.getAttribute('data-amt')); }));
+  });
+}
+function settleCredit(by) {
+  if (!creditSettling || !$('crList')) return;
+  if (role !== 'owner' && !(role === 'barista' && by === 'Cash' && creditUnlocked())) { toast('Only the owner can cut it from salary'); return; }
+  var n = 0, sum = 0, name = creditSettling.name;
+  [].forEach.call($('crList').querySelectorAll('input:checked'), function (box) {
+    var o = findOrder(+box.getAttribute('data-id'));
+    if (!creditOpen(o)) return;
+    o.credit.paid = { by: by, iso: isoNow(), at: nowMs(), who: txt(whoName(), 30) }; stamp(o);
+    if (BACKEND) outbox['orders:' + o.id] = 1;
+    n++; sum += o.total;
+  });
+  creditSettling = null; closeModal();
+  if (!n) { toast('Nothing was ticked'); return; }
+  if (by === 'Cash') {
+    var mv = { id: newId(), iso: isoNow(), amount: sum, reason: txt('Staff credit settled: ' + name, 60), by: whoName(), time: timeNow(), u: nowMs() };
+    more.moves.push(mv); if (BACKEND) outbox['moves:' + mv.id] = 1;
+  }
+  commit(); refreshAll();
+  toast(name + ': ' + n + (n === 1 ? ' order' : ' orders') + ', ' + money(sum) + (by === 'Cash' ? ' paid in cash, put in the drawer' : ' cut from salary'));
+}
+function addCreditPerson() {
+  if (role !== 'owner') return;
+  var name = txt($('creditName').value, 40).trim();
+  if (!name) { toast('Type a name'); return; }
+  var dup = personByName(name);
+  if (dup) { toast(name + ' is already on the list'); return; }
+  var p = { id: newId(), name: name, role: 'staff', u: 0 };
+  more.people.push(p); stamp(p); commit('people', p.id);
+  $('creditName').value = ''; renderCredit(); toast(name + ' can now eat on credit');
+}
+function removeCreditPerson(id) {
+  if (role !== 'owner') return;
+  var p = personById(id); if (!p || p.role !== 'staff') return;
+  p.deleted = true; stamp(p); commit('people', p.id); renderCredit();
+  toast(p.name + ' removed. What they already owe stays on the list.');
+}
+
 /* ====== CLOSING THE DAY ====== */
 function sumOf(list, fn) { var t = 0; list.forEach(function (x) { t += fn(x) || 0; }); return t; }
 function dayId(iso) { return Number(String(iso).replace(/-/g, '')); }
@@ -2483,7 +2885,7 @@ function prevClose(iso) {
 }
 /* Everything the day-end report needs for one trading day. */
 function dayFigures(iso) {
-  var f = { iso: iso, count: 0, sales: 0, by: { Cash: 0, Card: 0, Transfer: 0, Unpaid: 0 }, food: 0, cashIn: 0, late: 0, cardIn: 0, transferIn: 0 };
+  var f = { iso: iso, count: 0, sales: 0, by: { Cash: 0, Card: 0, Transfer: 0, Unpaid: 0, Credit: 0 }, food: 0, cashIn: 0, late: 0, cardIn: 0, transferIn: 0 };
   orders.forEach(function (o) {
     if (o.iso === iso) {
       if (!o.adj) f.count++; f.sales += o.total;
@@ -2520,7 +2922,7 @@ function rs(n) { n = Math.round(n || 0); return (n === 0 ? '00' : n.toLocaleStri
 function dayReport(iso) {
   var f = dayFigures(iso), p = iso.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
   var L = [BRAND.salePrefix + ' ' + ordinal(d.getDate()) + ' ' + d.toLocaleDateString('en-US', { month: 'short' }) + '-' + String(d.getFullYear()).slice(2),
-    'Total Sale ' + rs(f.sales), 'Unpaid ' + rs(f.by.Unpaid), 'Credit Card ' + rs(f.by.Card), 'Cash Sale ' + rs(f.by.Cash),
+    'Total Sale ' + rs(f.sales), 'Unpaid ' + rs(f.by.Unpaid), 'Staff Credit ' + rs(f.by.Credit), 'Credit Card ' + rs(f.by.Card), 'Cash Sale ' + rs(f.by.Cash),
     'Online Transfer ' + rs(f.by.Transfer), 'Expense ' + rs(f.exTill), 'Cookies Sale ' + rs(f.food),
     'Cash In Hand ' + rs(Math.max(0, f.by.Cash - f.exTill)), 'Yesterday Cash ' + rs(f.opening)];
   if (f.late) L.push('Old Unpaid Received ' + rs(f.late));
@@ -3263,7 +3665,8 @@ function showOTab(t) {
   $('ownerScreen').setAttribute('data-otab', t);
   [].forEach.call($('oTabs').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-otab') === t); });
   if (t === 'pass') renderPass(); if (t === 'settings') { renderStaff(); loadLog(); loadWaiterPins(); renderKitchenOwner(); } if (t === 'deals') loadDeals(); if (t === 'gas' && window.FATMAN_GAS) window.FATMAN_GAS.tab();
-  ['today', 'pass', 'accounts', 'days', 'deals', 'stock', 'shelf', 'settings', 'gas'].forEach(function (k) {
+  if (t === 'credit') { placeCreditView(false); if (creditMonth && creditMonth !== curMonth() && creditHist.month !== creditMonth) loadCreditMonth(creditMonth); else renderCredit(); }
+  ['today', 'pass', 'accounts', 'credit', 'days', 'deals', 'stock', 'shelf', 'settings', 'gas'].forEach(function (k) {
     var el = $('o' + k.charAt(0).toUpperCase() + k.slice(1)); if (el) el.classList.toggle('hidden', k !== t);
   });
   window.scrollTo(0, 0);
@@ -3476,7 +3879,10 @@ function customerBillHtml(o, method) {
       ? '<div class="l" style="margin-top:5px"><span>PAY BY</span><span>' + esc(String(pay).toUpperCase()) + '</span></div>' +
         '<div style="text-align:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:12px;font-weight:600;letter-spacing:1px;margin:8px 0 4px">PAYMENT PENDING</div>' +
         '<div style="text-align:center;font-size:10px">Please settle at the counter.</div>'
-      : '<div class="l" style="margin-top:5px"><span>PAID BY</span><span>' + esc(String(o.payment).toUpperCase()) + '</span></div>' +
+      : o.payment === 'Credit' && o.credit
+        ? '<div class="l" style="margin-top:5px;font-weight:700"><span>ON CREDIT</span><span>' + esc(String(o.credit.name).toUpperCase()) + '</span></div>' +
+          '<div style="text-align:center;font-size:10px;margin-top:4px">Added to ' + esc(o.credit.name) + '\'s credit. Settled at month end.</div>'
+        : '<div class="l" style="margin-top:5px"><span>PAID BY</span><span>' + esc(String(o.payment).toUpperCase()) + '</span></div>' +
         (o.payment === 'Cash' && o.cash && o.cash.got ? '<div class="l"><span>CASH RECEIVED</span><span>' + n0(o.cash.got) + '</span></div>' +
           '<div class="l" style="font-weight:700"><span>CHANGE</span><span>' + n0(o.cash.back) + '</span></div>' : '')) +
     (o.visit && LOYALTY ? '<div class="l" style="font-size:10px"><span>VISIT ' + o.visit + '</span><span>' + (o.reward ? 'free ' + esc(o.reward) + ' today' : (LOYALTY.every - o.visit % LOYALTY.every) + ' more to a free ' + esc(LOYALTY.item)) + '</span></div>' : '') +
@@ -3527,7 +3933,7 @@ function askPayMethod(id, mode) {
       '<div class="paid-block">' +
         '<div class="paid-block-h">' + head + '</div>' +
         '<p class="paid-hint">' + hint + '</p>' +
-        '<div class="pay-pick">' + ['Cash', 'Card', 'Transfer'].map(function (m) {
+        '<div class="pay-pick">' + ['Cash', 'Card', 'Transfer'].concat(mode === 'pay' && !o.deal ? ['Credit'] : []).map(function (m) {
           return '<button type="button" class="pay-opt pay-opt-solo' + (mode === 'reprint' && o.payment === m ? ' on' : '') + '" data-act="pay-method" data-mode="' + mode + '" data-v="' + m + '" data-id="' + o.id + '">' +
             '<span class="pay-opt-m">' + m + '</span></button>';
         }).join('') + '</div>' +
@@ -3541,6 +3947,7 @@ function askReprint(id) {
   askPayMethod(id, o && o.payment === 'Unpaid' ? 'bill' : 'reprint');
 }
 function payMethodBy(id, method, mode) {
+  if (method === 'Credit' && mode === 'pay') { askCredit(function (p) { markCredit(id, p); }); return; }
   var o = findOrder(id); if (!o || ['Cash', 'Card', 'Transfer'].indexOf(method) < 0) return;
   if (mode !== 'pay' && mode !== 'bill' && mode !== 'reprint') {
     mode = o.payment === 'Unpaid' ? 'bill' : 'reprint';
@@ -4436,6 +4843,7 @@ function fillStockSelect(selId, qtyId) {
   }
 }
 function showTab(t) {
+  if (t === 'credit' && (role !== 'barista' || isRole('waiter'))) { toast('Staff credit is kept at the till'); return; }
   if (t !== 'change' && chg) {
     chg = null;
     if ($('chgPanel')) $('chgPanel').classList.remove('open');
@@ -4449,6 +4857,8 @@ function showTab(t) {
   $('tabSell').classList.toggle('hidden', t !== 'sell');
   $('tabOrders').classList.toggle('hidden', t !== 'orders');
   $('tabTill').classList.toggle('hidden', t !== 'till');
+  $('tabCredit').classList.toggle('hidden', t !== 'credit');
+  if (t === 'credit') renderCounterCredit(); else if (creditPass) lockCredit(true);   /* leaving the tab locks it */
   if ($('tabKitchen')) $('tabKitchen').classList.toggle('hidden', t !== 'kitchen');
   if ($('tabChange')) $('tabChange').classList.toggle('hidden', t !== 'change');
   if (t === 'till') renderTill();
@@ -4692,7 +5102,7 @@ function renderOwner() {
   fillMonthPick();
   var t = periodOrdersSrc().filter(inPeriod), ex = periodExpensesSrc().filter(inPeriod);
   var sales = 0, cogs = 0, disc = 0, exp = 0, i, h, sn;
-  var pay = { Cash: 0, Card: 0, Transfer: 0, Unpaid: 0 }, deal = 0, dealN = 0, dealBy = {}, byWaiter = {}, remakes = 0, remakeCost = 0, remakeWhy = {}, rewards = 0, bySvc = {}, changes = 0, changeNet = 0, adjs = 0;
+  var pay = { Cash: 0, Card: 0, Transfer: 0, Unpaid: 0, Credit: 0 }, deal = 0, dealN = 0, dealBy = {}, byWaiter = {}, remakes = 0, remakeCost = 0, remakeWhy = {}, rewards = 0, bySvc = {}, changes = 0, changeNet = 0, adjs = 0;
   t.forEach(function (o) {
     if (o.edits) o.edits.forEach(function (e) { changes++; changeNet += num(e.now) - num(e.was); });
     if (o.adj) { adjs++; }
@@ -4759,9 +5169,10 @@ function renderOwner() {
   $('bizDayO').textContent = bizLabel();
 
   h = ''; var lg = '';
-  ['Cash', 'Card', 'Transfer', 'Unpaid'].forEach(function (p) {
+  ['Cash', 'Card', 'Transfer', 'Unpaid', 'Credit'].forEach(function (p) {
+    if (p === 'Credit' && !pay.Credit) return;   /* only shown on days staff ate on credit */
     h += '<i class="pc-' + p + '" style="flex-grow:' + (pay[p] || 0) + '"></i>';
-    lg += '<span><i class="pc-' + p + '"></i>' + (p === 'Unpaid' ? 'Not paid yet' : p) + ' <b>' + n0(pay[p]) + '</b></span>';
+    lg += '<span><i class="pc-' + p + '"></i>' + (p === 'Unpaid' ? 'Not paid yet' : p === 'Credit' ? 'Staff credit' : p) + ' <b>' + n0(pay[p]) + '</b></span>';
   });
   $('payBar').innerHTML = sales ? h : ''; $('payLegend').innerHTML = lg;
   renderChart(t);
@@ -5039,8 +5450,8 @@ function toggleDeal(id) {
 }
 
 function refreshAll() {
-  if (role === 'barista') { renderOrdersTab(); if (ui.tab === 'till') { renderTill(); renderSignoffs(); renderOuts(); } if (ui.tab === 'kitchen') renderKitchen(); }
-  else if (role === 'owner') { renderOwner(); renderAccounts(); renderDays(); renderStock(); renderPeople(); renderSignoffs(); renderOuts(); renderPass(); if (VENDORS_ON) renderShelf(); }
+  if (role === 'barista') { renderOrdersTab(); if (ui.tab === 'till') { renderTill(); renderSignoffs(); renderOuts(); } if (ui.tab === 'kitchen') renderKitchen(); if (ui.tab === 'credit' && creditUnlocked()) renderCredit(); }
+  else if (role === 'owner') { renderOwner(); renderAccounts(); renderCredit(); renderDays(); renderStock(); renderPeople(); renderSignoffs(); renderOuts(); renderPass(); if (VENDORS_ON) renderShelf(); }
   if ($('vendorDelBtn')) $('vendorDelBtn').classList.toggle('hidden', !VENDORS_ON || !liveVendors().length);
 }
 
@@ -5403,7 +5814,9 @@ function onClick(ev) {
     case 'clear-cart': cart = []; if (CAMERAS && $('orderNote') && $('orderNote').value === basketNote) $('orderNote').value = ''; basketNote = ''; renderCart(); break;
     case 'charge':
       var ca = channelAccount();
-      if (ca) confirmOrder('Unpaid', { acct: ca.id, name: ca.name }); else confirmOrder(ui.payment);
+      if (ca) confirmOrder('Unpaid', { acct: ca.id, name: ca.name });
+      else if (ui.payment === 'Credit') askCredit(function (p) { confirmOrder('Credit', { name: p.name, credit: { id: p.id, name: p.name } }); });
+      else confirmOrder(ui.payment);
       break;
     case 'pay-later': if (CFG.PAY_LATER_SIMPLE) confirmOrder('Unpaid'); else askAccount(); break;
     case 'pay-now': ui.payNow = true; renderCart(); break;
@@ -5423,6 +5836,23 @@ function onClick(ev) {
       closeModal(); confirmOrder('Unpaid', known ? { acct: known.id, name: known.name } : { name: who });
       break;
     case 'acct-receive': askReceive(el.getAttribute('data-key')); break;
+    case 'credit-pick': pickCredit(num(el.getAttribute('data-id'))); break;
+    case 'credit-new': takeTypedCredit(); break;
+    case 'credit-view': var ck = el.getAttribute('data-key'); creditShow[ck] = !creditShow[ck]; renderCredit(); break;
+    case 'credit-copy':
+      var cg = creditGroup(el.getAttribute('data-key'));
+      if (cg) copyText(creditText(cg, creditMonthNow()), cg.name + '\'s list copied. Paste it into WhatsApp.');
+      break;
+    case 'credit-copy-all': copyText(creditMonthText(creditMonthNow()), 'Month list copied. Paste it into WhatsApp.'); break;
+    case 'credit-csv': creditCsv(creditMonthNow()); break;
+    case 'credit-settle': askCreditSettle(el.getAttribute('data-key')); break;
+    case 'credit-settle-go': settleCredit(el.getAttribute('data-v') === 'Salary' ? 'Salary' : 'Cash'); break;
+    case 'credit-month': loadCreditMonth(shiftMonth(creditMonthNow(), num(el.getAttribute('data-step')))); break;
+    case 'credit-lock': lockCredit(); break;
+    case 'credit-pin-save': saveCreditPin(); break;
+    case 'credit-goto': var gm = el.getAttribute('data-m') || ''; if (/^\d{4}-\d{2}$/.test(gm) && gm <= curMonth()) loadCreditMonth(gm); break;
+    case 'credit-add': addCreditPerson(); break;
+    case 'credit-del': removeCreditPerson(num(el.getAttribute('data-id'))); break;
     case 'acct-settle': settle(el.getAttribute('data-v')); break;
     case 'acct-statement':
       var grp = owedGroup(el.getAttribute('data-key'));
@@ -5686,6 +6116,7 @@ function init() {
   bindSeg('paySeg', function (v) { ui.payment = v; renderCart(); });
   bindSeg('bExpType', function (v) { ui.bExpType = v; });
   bindSeg('oExpType', function (v) { ui.oExpType = v; });
+  $('crLock').addEventListener('submit', function (ev) { ev.preventDefault(); unlockCredit(); });
   $('acctForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     if (addAccount($('acctName').value)) { $('acctName').value = ''; refreshAll(); toast('Account added'); }

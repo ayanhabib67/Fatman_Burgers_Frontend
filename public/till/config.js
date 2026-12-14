@@ -8,7 +8,7 @@ var SHAKE_COST = 250; // Naveed to confirm
 
 window.WHIPPED_CONFIG = {
 
-  VERSION: 'v24-fatman-21',
+  VERSION: 'v24-fatman-22',
   /* Owner's 15 Oct 2026 choice for counts, waste and received stock. */
   COUNT_AS: {202: {kind: 'decimal', label: 'kg'},
              203: {kind: 'packs+loose', per: 24, packs: 'Sealed packs (24)', loose: 'Loose slices in the open pack'},
