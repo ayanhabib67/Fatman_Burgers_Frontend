@@ -1149,6 +1149,132 @@ function kitchenCatchUp() {
   });
 }
 function kitchenHere() { return KITCHEN_SLIP && !stationOn && !(me && me.dev) && (!kitchenCfg.on || stationLate()); }
+
+/* ---- The kitchen printer on the network (14 Dec 2026): for a kitchen with a LAN printer and no PC. The till hands each
+   kitchen slip to the Fatman print agent on this PC (/print-agent/), which sends it straight to that printer; the
+   customers' slips still print here through the browser. Should the agent or the printer not take a slip, it prints
+   here instead, so none is lost, and the till warns until the printer answers again. Set on this device only. ---- */
+var LAN_KEY = 'fatman_kitchen_lan', AGENT_URL = CFG.PRINT_AGENT_URL || 'http://127.0.0.1:17321', LAN_CHECK_MS = 60000;
+var lanCfg = { on: false, host: '', port: 9100 }, lanState = { ok: null, why: '', paper: '' }, lanCheckAt = 0;
+try { var lc0 = JSON.parse(localStorage.getItem(LAN_KEY) || 'null'); if (lc0 && typeof lc0 === 'object') lanCfg = { on: !!lc0.on, host: txt(lc0.host || '', 15), port: num(lc0.port) || 9100 }; } catch (e) {}
+var LAN_WHY = {
+  no_agent: 'the print agent is not running on this PC', unreachable: 'the printer does not answer (is it on, and its cable in?)',
+  refused: 'the printer refused the connection', paper_out: 'it is out of paper', cover_open: 'its cover is open',
+  timeout: 'the printer took too long', bad_job: 'the slip could not be read', origin: 'the agent does not accept this site',
+  host: 'that printer address is not allowed'
+};
+function saveLan() { try { localStorage.setItem(LAN_KEY, JSON.stringify(lanCfg)); } catch (e) {} }
+function lanOn() { return !!(lanCfg.on && lanCfg.host && role === 'barista' && !stationOn && !(me && me.dev)); }
+function lanWhy(err, res) {
+  var k = err ? (/timeout/.test(String(err.message)) ? 'timeout' : 'no_agent') : (res && res.error) || 'unreachable';
+  return { k: k, text: LAN_WHY[k] || k };
+}
+function agentCall(path, body, cb) {
+  var ctl = window.AbortController ? new AbortController() : null, done = false;
+  var t = setTimeout(function () { if (ctl) ctl.abort(); finish(new Error('timeout')); }, 13000);
+  function finish(err, j) { if (done) return; done = true; clearTimeout(t); cb(err, j); }
+  var opt = { signal: ctl ? ctl.signal : undefined };
+  if (body) { opt.method = 'POST'; opt.headers = { 'Content-Type': 'application/json' }; opt.body = JSON.stringify(body); }
+  fetch(AGENT_URL + path, opt).then(function (r) { return r.json(); }).then(function (j) { finish(null, j || {}); }, function (e) { finish(e || new Error('no agent')); });
+}
+function lanMark(ok, why, paper) {
+  var was = lanState.ok;
+  lanState = { ok: ok, why: why || '', paper: paper || '' };
+  if (ok && was === false && lanOn()) toast('The kitchen printer is back. Kitchen slips print in the kitchen again.', 3600);
+  renderKitchenState();
+}
+/* a slip's HTML, the one the browser would print, read into the agent's lines: one place says what a slip holds */
+function slipJob(html) {
+  var box = document.createElement('div'); box.innerHTML = html;
+  var rc = box.querySelector('.rc'); if (!rc) return null;
+  var lines = [];
+  [].forEach.call(rc.children, function (el) {
+    var st = el.getAttribute('style') || '', t = function (n) { return String(n.textContent || '').replace(/\s+/g, ' ').trim(); };
+    if (el.classList.contains('rule')) { lines.push({ rule: 1 }); return; }
+    if (el.classList.contains('sub')) { lines.push({ a: 'c', b: 1, l: t(el) }); return; }
+    if (/font-size:46px/.test(st)) { lines.push({ a: 'c', b: 1, s: 'xx', l: t(el) }); return; }
+    if (/font-size:20px/.test(st)) { lines.push({ a: 'c', b: 1, s: 'w', l: t(el) }); return; }
+    var isL = el.classList.contains('l'), ind = /padding-left/.test(st), sp = [].filter.call(el.children, function (c) { return c.tagName === 'SPAN'; });
+    var row = { a: 'l', b: isL || /font-weight:\s*[78]00/.test(st) ? 1 : 0, s: isL && el.classList.contains('kl') && !ind ? 'h' : 'n', i: ind ? 2 : 0 };
+    if (isL && sp.length >= 2) { row.l = t(sp[0]); row.r = t(sp[sp.length - 1]); } else row.l = t(el);
+    if (row.l || row.r) lines.push(row);
+  });
+  return lines.length ? { cols: paper80 ? 48 : 32, lines: lines } : null;
+}
+/* every kitchen slip goes through here: to the network printer when this till uses one, else to this till's printer */
+function sendToKitchen(html) {
+  var job = lanOn() ? slipJob(html) : null;
+  if (!job) { sendToPrinter(html); return; }
+  agentCall('/print', { host: lanCfg.host, port: lanCfg.port, cols: job.cols, lines: job.lines }, function (err, res) {
+    if (!err && res && res.ok) { lanMark(true, '', res.paper); return; }
+    var w = lanWhy(err, res);
+    lanMark(false, w.k);
+    sendToPrinter(html);
+    toast('Kitchen printer: ' + w.text + '. The kitchen slip printed here: take it to the kitchen.', ALERT_MS);
+  });
+}
+/* every minute, and on Check: does the printer answer? nothing prints */
+function lanCheck(quiet, cb) {
+  if (!lanCfg.host) return;
+  lanCheckAt = Date.now();
+  agentCall('/check', { host: lanCfg.host, port: lanCfg.port }, function (err, res) {
+    var ok = !err && !!res && !!res.ok, w = ok ? null : lanWhy(err, res);
+    if (!ok && !quiet && lanOn() && lanState.ok !== false) toast('Kitchen printer: ' + w.text + '. Until it is fixed, kitchen slips print here.', ALERT_MS);
+    lanMark(ok, ok ? '' : w.k, ok ? res.paper : '');
+    if (cb) cb(ok, w, res);
+  });
+}
+function lanReadIp() {
+  var v = String(($('kpLanIp') && $('kpLanIp').value) || '').trim();
+  var good = /^\d{1,3}(\.\d{1,3}){3}$/.test(v) && v.split('.').every(function (n) { return +n <= 255; });
+  if (!good) { toast('Type the kitchen printer\'s IP address, like 192.168.1.100'); return ''; }
+  if (v !== lanCfg.host) { lanCfg.host = v; lanState = { ok: null, why: '', paper: '' }; saveLan(); }
+  return v;
+}
+function lanCheckNow() {
+  if (!lanReadIp()) return;
+  $('kpLanState').textContent = 'Checking ' + lanCfg.host + '…';
+  lanCheck(true, function (ok, w, res) {
+    toast(ok ? 'The kitchen printer answers' + (res.paper === 'near_end' ? '. Its paper is running low.' : '.') : 'Kitchen printer: ' + w.text, 4200);
+  });
+}
+function testSlipHtml(what) {
+  return slipHead({ no: 0, channel: 'Counter', svc: '', table: 0 }, 'TEST SLIP') + '<div class="rule"></div><div class="l kl"><span>' + what + '</span><span>x1</span></div><div class="rule"></div></div>';
+}
+function lanTest() {
+  if (!lanReadIp()) return;
+  var job = slipJob(testSlipHtml('KITCHEN PRINTER OK'));
+  agentCall('/print', { host: lanCfg.host, port: lanCfg.port, cols: job.cols, lines: job.lines }, function (err, res) {
+    var ok = !err && res && res.ok;
+    lanMark(!!ok, ok ? '' : lanWhy(err, res).k, ok ? res.paper : '');
+    toast(ok ? 'Test slip sent to the kitchen printer' : 'Kitchen printer: ' + lanWhy(err, res).text, 4200);
+  });
+}
+function lanToggle() {
+  if (lanCfg.on) {
+    if (!confirm('Stop sending kitchen slips to the network printer? They print on this till\'s printer again.')) return;
+    lanCfg.on = false;
+  } else {
+    if (!lanReadIp()) return;
+    lanCfg.on = true;
+  }
+  saveLan(); renderKitchenState();
+  if (lanCfg.on) lanCheck(false, function (ok) { if (ok) toast('Kitchen slips now print on the kitchen printer', 3600); });
+  else toast('Kitchen slips print on this till\'s printer again', 3200);
+}
+function renderLan() {
+  var st = $('kpLanState'), ip = $('kpLanIp'), b = $('kpLanToggle'); if (!st || !ip || !b) return;
+  if (document.activeElement !== ip && !ip.value) ip.value = lanCfg.host;
+  b.textContent = lanCfg.on ? 'Stop sending kitchen slips there' : 'Send kitchen slips there';
+  b.className = 'btn ' + (lanCfg.on ? 'quiet' : 'primary');
+  var why = LAN_WHY[lanState.why] || lanState.why, low = lanState.paper === 'near_end' ? ' Its paper is running low.' : '';
+  st.className = 'hint kp-lan-state' + (lanState.ok === false ? ' bad' : lanState.ok && lanCfg.on ? ' good' : '');
+  st.textContent = !lanCfg.on
+    ? (lanState.ok ? 'The printer at ' + lanCfg.host + ' answers.' + low + ' Tap Send kitchen slips there to use it.' : lanState.ok === false ? 'Not reachable: ' + why + '.' : 'Off: this till prints the kitchen slips on its own printer.')
+    : lanState.ok === false ? 'On, but ' + why + '. Until it is fixed, kitchen slips print here.'
+    : lanState.ok ? 'On: kitchen slips go to the printer at ' + lanCfg.host + '.' + low
+    : 'On: kitchen slips go to the printer at ' + lanCfg.host + '. Checking it…';
+}
 function markKitchenPrinted(o) { var L = slipLines(o); claimQuiet('k:' + o.id, L, linesSig(L)); }
 function markSlipPrinted(o) { if (o.via === 'waiter') claimQuiet('s:' + o.id, [], slipSig(o)); }
 function slipSig(o) { return linesSig(slipLines(o)) + '.' + num(o.total); }
@@ -1195,6 +1321,8 @@ function watchKitchen() {
       if (o.payment === 'Unpaid') watchCustomerSlip(o, now);
       if (kitchenHere()) watchKitchenSlip(o, now, false);
     });
+    /* printing for the kitchen on its network printer, this till also tells it of voids, as the kitchen printer device does */
+    if (lanOn() && kitchenHere()) voided.forEach(function (v) { if (isToday(v) && !v.adj) watchVoid(v, now); });
     watchSignoffs();
   }
   renderKitchenState();
@@ -1206,10 +1334,10 @@ function watchKitchenSlip(o, now, station) {
   claimSlip(key, L, sig, false, function (print, prev) {
     if (print === 'new') {
       var age = orderAge(o, now);
-      if (age < NEW_SLIP_MS || (o.via === 'waiter' && !o.servedAt && age < WAITER_SLIP_MS)) { sendToPrinter(kitchenHtml(kitchenView(o))); noteStation(o, 'New order'); }
+      if (age < NEW_SLIP_MS || (o.via === 'waiter' && !o.servedAt && age < WAITER_SLIP_MS)) { sendToKitchen(kitchenHtml(kitchenView(o))); noteStation(o, 'New order'); }
     } else if (print === 'change') {
       var html = linesChangeHtml(o, prev, L);
-      if (html) { sendToPrinter(html); noteStation(o, 'Change'); }
+      if (html) { sendToKitchen(html); noteStation(o, 'Change'); }
     }
   });
 }
@@ -1219,7 +1347,7 @@ function watchVoid(v, now) {
   var key = 'k:' + v.id;
   if (kpSig[key] === 'void' || kpBusy[key]) return;
   claimSlip(key, [], '', true, function (print, prev) {
-    if (print === 'void' && now - num(v.u || v.id) < WAITER_SLIP_MS) { sendToPrinter(voidSlipHtml(v, prev)); noteStation(v, 'Void'); }
+    if (print === 'void' && now - num(v.u || v.id) < WAITER_SLIP_MS) { sendToKitchen(voidSlipHtml(v, prev)); noteStation(v, 'Void'); }
   });
 }
 function watchCustomerSlip(o, now) {
@@ -1390,8 +1518,9 @@ function syncEvery() {
   return stationOn ? 4000 : 8000;
 }
 function fastSyncTick() {
+  if (lanOn() && Date.now() - lanCheckAt > (lanState.ok === false ? 15000 : LAN_CHECK_MS)) lanCheck(false);   /* sooner while it is down */
   if (!BACKEND || !role || syncing || !token()) return;
-  if (document.hidden && !stationOn) return;
+  if (document.hidden && !stationOn && !lanOn()) return;   /* the kitchen's printing runs through this till: keep hearing the waiters */
   var every = syncEvery();
   if (every && Date.now() - lastSyncAt >= every) runSync();
 }
@@ -1427,19 +1556,27 @@ function renderStation() {
   }).join('') : '<p class="hint">Nothing printed yet on this screen.</p>';
 }
 function stationTest() {
-  sendToPrinter(slipHead({ no: 0, channel: 'Counter', svc: '', table: 0 }, 'TEST SLIP') + '<div class="rule"></div><div class="l kl"><span>KITCHEN PRINTER OK</span><span>x1</span></div><div class="rule"></div></div>');
+  sendToPrinter(testSlipHtml('KITCHEN PRINTER OK'));
 }
 /* the till's warning when the kitchen printer has gone quiet: the till prints the kitchen slips meanwhile */
 function renderKitchenState() {
   var w = $('kpWarn');
-  if (w) { w.classList.toggle('hidden', !(role === 'barista' && !stationOn && !(me && me.dev) && stationLate())); w.textContent = noServer() ? 'No internet · kitchen slips print here' : 'Kitchen printer offline'; }
+  var lanBad = lanOn() && lanState.ok === false;
+  if (w) {
+    w.classList.toggle('hidden', !(role === 'barista' && !stationOn && !(me && me.dev) && (stationLate() || lanBad)));
+    w.textContent = lanBad ? 'Kitchen printer offline · kitchen slips print here' : noServer() ? 'No internet · kitchen slips print here' : 'Kitchen printer offline';
+  }
+  renderLan();
   if (stationOn) renderStation();
   var kb = $('kpCard'); if (kb) kb.classList.toggle('hidden', !BACKEND || !!(me && me.dev));
   var bc = $('bellCard'); if (bc) bc.classList.toggle('hidden', !BACKEND || !!(me && me.dev) || stationOn);
   var sw = $('sndWarn'); if (sw) sw.classList.toggle('hidden', !(BACKEND && role === 'barista' && !stationOn && !(me && me.dev) && !soundOn()));
   renderKitchenOwner();
   var kt = $('kpTillNote');
-  if (kt) kt.textContent = !kitchenCfg.on ? 'The owner has not turned the kitchen printer on, so this till prints the kitchen slips.'
+  if (kt) kt.textContent = lanOn() ? (kitchenCfg.on && !stationLate()
+      ? 'The owner\'s kitchen printer device is on and online, so it prints the kitchen slips, not the network printer below. To use the network printer, the owner turns that off under Owner > Settings.'
+      : 'This till sends the kitchen slips to the kitchen\'s network printer below.')
+    : !kitchenCfg.on ? 'The owner has not turned the kitchen printer on, so this till prints the kitchen slips.'
     : stationLate() ? 'The kitchen printer has not been seen for ' + Math.round(kitchenCfg.ago / 60000) + ' minutes, so this till prints the kitchen slips until it is back.'
     : 'The kitchen printer is on and online. This till prints only the customers\' slips.';
 }
@@ -3787,7 +3924,7 @@ function printSlip(o, withKitchen) {
 /* this till prints the kitchen's copy only while the kitchen has no printer of its own; either way
    the server hears of it, so no other device prints it again */
 function kitchenSlipHere(o) {
-  if (kitchenHere()) { sendToPrinter(kitchenHtml(o)); markKitchenPrinted(o); }
+  if (kitchenHere()) { sendToKitchen(kitchenHtml(o)); markKitchenPrinted(o); }
 }
 function slipHtml(o) {
   var lines = '';
@@ -4251,7 +4388,7 @@ function applyChange(okId) {
     if (o.servedAt && d.added.length) { delete o.servedAt; delete o.servedBy; }   /* something new to make: back on the pass */
     stamp(o); commit('orders', o.id);
     if (!(me && me.dev)) {   /* a waiter's tablet prints nothing: the kitchen printer, or the till, prints the change */
-      if (kitchenHere()) { sendToPrinter(changeSlipHtml(o, d, 0)); markKitchenPrinted(o); }
+      if (kitchenHere()) { sendToKitchen(changeSlipHtml(o, d, 0)); markKitchenPrinted(o); }
       markSlipPrinted(o);
     }
     closeChangePage(); refreshAll(); toast(me && me.dev ? 'Order #' + pad(o.no) + ' changed. The kitchen and the till get the change.' : 'Order #' + pad(o.no) + ' changed');
@@ -4283,8 +4420,9 @@ function applyChange(okId) {
   a.paidAt = timeNow(); a.paidDate = localeDay(); a.paidIso = isoNow();
   orders.push(a); commit('orders', a.id);
   entry.now = o.total + total; entry.adjNo = a.no; o.edits = (o.edits || []).concat([entry]).slice(-20); stamp(o); commit('orders', o.id);
-  var kHere = kitchenHere(), outHtml = (kHere ? changeSlipHtml(o, d, a.no) : '') + (d.delta ? receiptHtml(a) : '');
-  if (outHtml) sendToPrinter(outHtml);
+  var kHere = kitchenHere();
+  if (kHere && lanOn()) { sendToKitchen(changeSlipHtml(o, d, a.no)); if (d.delta) sendToPrinter(receiptHtml(a)); }   /* the kitchen's part to the kitchen, the receipt here */
+  else { var outHtml = (kHere ? changeSlipHtml(o, d, a.no) : '') + (d.delta ? receiptHtml(a) : ''); if (outHtml) sendToPrinter(outHtml); }
   if (kHere) markKitchenPrinted(o);
   closeChangePage(); refreshAll();
   toast(total > 0 ? 'Extra ' + money(total) + ' collected by ' + chg_payWord(a.payment) + ' as #' + pad(a.no) : total < 0 ? 'Refund ' + money(-total) + ' by ' + chg_payWord(a.payment) + ' as #' + pad(a.no) : 'Change rung as #' + pad(a.no));
@@ -4339,7 +4477,11 @@ function sendRemake(id, okId, kept) {
   kitchenSlipHere(r);
   closeModal(); refreshAll(); toast('Remake #' + pad(r.no) + ' sent to the kitchen');
 }
-function rekitchen(id) { var o = findOrder(id); if (o) { sendToPrinter(kitchenHtml(o)); toast('Kitchen slip for #' + pad(o.no) + ' sent again'); } }
+function rekitchen(id) {
+  var o = findOrder(id); if (!o) return;
+  sendToKitchen(kitchenHtml(kitchenView(o)).replace('<div class="sub">KITCHEN</div>', '<div class="sub">KITCHEN &middot; AGAIN</div>'));
+  toast('Kitchen slip for #' + pad(o.no) + ' sent again' + (lanOn() ? ' to the kitchen printer' : ''));
+}
 /* ---- Instructions on a running order (4 Dec 2026). After an order is rung, the till or a waiter can add or change its
    instructions for the kitchen ("no onions on one burger", "bring the drinks first"). It is the order's own note, so the
    kitchen screen, the slips and the receipt already show it; who and when are kept (noteBy, noteAt), and a short kitchen
@@ -4382,7 +4524,9 @@ function saveRunNote(clear) {
   if (text) o.note = text; else delete o.note;
   o.noteAt = nowMs(); o.noteBy = whoName();
   stamp(o); commit('orders', o.id);
-  if (KITCHEN_SLIP) sendToPrinter(noteSlipHtml(o));
+  if (KITCHEN_SLIP && !(me && me.dev)) {   /* a waiter's tablet prints nothing: the till hears of the change and prints it */
+    if (kitchenHere()) { sendToKitchen(noteSlipHtml(o)); markKitchenPrinted(o); } else sendToPrinter(noteSlipHtml(o));
+  }
   runNoteId = 0;
   closeModal(); refreshAll();
   toast(text ? 'Instructions for #' + pad(o.no) + ' sent to the kitchen' : 'Instructions taken off #' + pad(o.no));
@@ -6108,6 +6252,9 @@ function onClick(ev) {
     case 'station-on': stationStart(); break;
     case 'station-off': stationStop(); break;
     case 'station-test': stationTest(); break;
+    case 'lan-check': lanCheckNow(); break;
+    case 'lan-test': lanTest(); break;
+    case 'lan-toggle': lanToggle(); break;
     case 'kp-info': toast(noServer() ? 'No internet, so the kitchen printer cannot hear of orders. This till prints the kitchen slips until it is back.' : 'The kitchen printer is offline, so this till prints the kitchen slips. Check the kitchen device.'); break;
     case 'kitchen-toggle': setKitchenPrinter(); break;
     case 'wpin-set': askWaiterPin(id); break;
@@ -6221,6 +6368,12 @@ function init() {
     if (!document.hidden) { runSync(); if (Date.now() - menuAt > 110000) loadMenuFromServer(); }
   }, 60000);
   setInterval(fastSyncTick, 2000);
+  /* Chrome slows a page's timers once it is behind other windows (to once a minute after five minutes), and the
+     waiters' kitchen slips would wait for it. A worker's timer is not slowed, so it also ticks the page. */
+  try {
+    var tickWorker = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(1)},2000)'], { type: 'text/javascript' })));
+    tickWorker.onmessage = function () { if (document.hidden) fastSyncTick(); };
+  } catch (e) {}
   loadMenuFromServer();
 }
 /* gas.js (the gas cylinders' scale, 11 Dec 2026) works through these */

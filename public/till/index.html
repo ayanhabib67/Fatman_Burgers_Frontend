@@ -337,7 +337,18 @@
       <div class="card form kp-card hidden" id="kpCard">
         <span class="field-l">Kitchen printer</span>
         <p class="hint" id="kpTillNote"></p>
-        <p class="hint">To print the kitchen's slips in the kitchen, open the till on the device that prints to the kitchen printer, sign in with the Counter PIN and tap the button below there. With no PC in the kitchen, that device can be this PC: open the till in a second Chrome profile (its own desktop shortcut) whose printer is the kitchen printer. Not a second window of this profile: that would make this till the kitchen printer too.</p>
+        <div class="kp-lan" id="kpLan">
+          <p class="kp-lan-h"><b>Kitchen printer on the network</b> (no PC in the kitchen)</p>
+          <p class="hint">This PC sends every kitchen slip (counter and waiter orders, changes, voids) straight to the kitchen's network printer, through the Fatman print agent on this PC. The customers' slips still print here.</p>
+          <label for="kpLanIp">Kitchen printer's IP address</label>
+          <div class="split"><input type="text" id="kpLanIp" inputmode="decimal" maxlength="15" placeholder="e.g. 192.168.1.100" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn secondary" data-act="lan-check">Check</button></div>
+          <p class="hint kp-lan-state" id="kpLanState" role="status"></p>
+          <div class="btn-row"><button type="button" class="btn secondary" data-act="lan-test">Print a test slip there</button>
+            <button type="button" class="btn primary" data-act="lan-toggle" id="kpLanToggle">Send kitchen slips there</button></div>
+          <p class="hint">No agent on this PC yet: <a href="/print-agent/index.html" target="_blank" rel="noopener">install the print agent</a>. The first time, Chrome asks to let this site reach devices on your network: choose Allow.</p>
+        </div>
+        <p class="hint">Or, with a device in the kitchen that has its own printer: open the till on that device, sign in with the Counter PIN and tap the button below there (not here: that would make this till the kitchen printer).</p>
         <div class="btn-row"><button type="button" class="btn secondary" data-act="station-on">Make this the kitchen printer</button></div>
       </div>
       <div class="card form kp-card hidden" id="bellCard">

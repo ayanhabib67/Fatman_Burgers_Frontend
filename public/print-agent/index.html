@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fatman print agent</title>
+<style>
+  body{margin:0;background:#faf6ee;color:#141414;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  main{max-width:720px;margin:0 auto;padding:32px 20px 60px}
+  h1{font-size:28px;margin:0 0 6px}
+  h2{font-size:19px;margin:30px 0 8px}
+  p,li{max-width:64ch}
+  .lead{color:#5a4a33;margin:0 0 20px}
+  ol{padding-left:22px}
+  li{margin:6px 0}
+  code{background:#fff;border:1px solid #e6dcc8;border-radius:6px;padding:1px 6px;font-size:14px}
+  .box{background:#fff;border:1px solid #e6dcc8;border-radius:14px;padding:16px 18px;margin:14px 0}
+  .btn{display:inline-block;background:#141414;color:#f4c430;text-decoration:none;font-weight:700;border-radius:10px;padding:10px 16px;margin:4px 8px 4px 0}
+  .btn.alt{background:#fff;color:#141414;border:1.5px solid #141414}
+  .note{font-size:14px;color:#5a4a33}
+</style>
+</head>
+<body>
+<main>
+  <h1>Fatman print agent</h1>
+  <p class="lead">For a kitchen with a network printer and no PC. The till on the counter PC sends every kitchen slip straight to the kitchen's printer through this small program. The customers' slips still print at the counter.</p>
+
+  <div class="box">
+    <a class="btn" href="install.cmd" download>Download the installer</a>
+    <a class="btn alt" href="fatman-print-agent.js" download>The agent itself</a>
+    <p class="note">It runs in the background with no window, starts by itself with Windows, listens on this PC only (127.0.0.1) and takes slips only from the Fatman till.</p>
+  </div>
+
+  <h2>1. The kitchen printer</h2>
+  <ol>
+    <li>Give it a fixed IP address on the shop's network, in the same range as the counter PC (for example the PC is 192.168.1.15, the printer 192.168.1.100).</li>
+    <li>It needs no driver on the PC: the agent talks to it directly on port 9100.</li>
+  </ol>
+
+  <h2>2. Install the agent on the counter PC</h2>
+  <ol>
+    <li>Install <b>Node.js</b> (the LTS version) from <code>nodejs.org</code>, if it is not there already.</li>
+    <li>Download the installer above and double-click <code>install.cmd</code>. If Windows warns about it, choose <i>More info</i> &gt; <i>Run anyway</i>.</li>
+    <li>It says <i>"Fatman print agent … is running"</i> in green when done. Run it again any time to update the agent.</li>
+  </ol>
+
+  <h2>3. Turn it on in the till</h2>
+  <ol>
+    <li>On the counter PC, open the till, sign in with the Counter PIN, and open the <b>Till</b> tab.</li>
+    <li>Under <b>Kitchen printer on the network</b>, type the printer's IP and tap <b>Check</b>. The first time, Chrome asks to let the site reach devices on your network: choose <b>Allow</b>.</li>
+    <li>Tap <b>Print a test slip there</b>, then <b>Send kitchen slips there</b>.</li>
+    <li>The owner's <i>kitchen printer device</i> setting (Owner &gt; Settings) should stay <b>off</b>: this PC is the one printing for the kitchen now.</li>
+  </ol>
+
+  <h2>4. The counter printer</h2>
+  <ol>
+    <li>Keep the counter's own printer as the Windows default printer.</li>
+    <li>So that the customers' slips print without the print window, open Chrome from a shortcut with <code>--kiosk-printing --disable-background-timer-throttling</code> at the end of its target. Print once by hand first and choose the counter printer: Chrome then keeps using it.</li>
+  </ol>
+
+  <h2>When something is wrong</h2>
+  <ul>
+    <li>If the kitchen printer is off, unplugged or out of paper, or the agent is not running, the kitchen slip prints at the counter instead and the till shows a red <i>Kitchen printer offline</i> warning. Take that slip to the kitchen.</li>
+    <li>The agent's log is <code>%USERPROFILE%\FatmanPrintAgent\agent.log</code>.</li>
+    <li>To remove it: <a href="uninstall.ps1" download>uninstall.ps1</a> (right-click &gt; Run with PowerShell).</li>
+  </ul>
+</main>
+</body>
+</html>
