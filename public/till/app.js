@@ -1634,8 +1634,8 @@ function newLine(m) {
 /* what a line holds, all of its deals together: ["4× Oklahoma Smash Single", "2× Salted Fries", "4× Soft Drink"] */
 function partsList(it) { return hasParts(it) ? it.parts.map(function (p) { var q = p.q * (it.q || 1); return (q > 1 ? q + '× ' : '') + p.n; }) : []; }
 function partsText(it) { return partsList(it).join(', '); }
-function setLineParts(i, picks) {
-  var c = cart[i], d = dealDef(c); if (!c || !d || !hasParts(c)) return;
+function setLineParts(i, picks, list) {
+  var c = (list || cart)[i], d = c && dealDef(c); if (!c || !d || !hasParts(c)) return;
   c.parts = c.parts.map(function (p, j) {
     var dp = d.parts[j];
     if (!dp || dp.c !== p.c || picks[j] == null || partChoices(dp).indexOf(picks[j]) < 0) return p;
@@ -1654,8 +1654,8 @@ function addonsFor(c) {
   if ((CFG.ADDON_FOR || []).indexOf(c.c) < 0) return [];
   return MENU.filter(function (m) { return m.c === (CFG.ADDON_CAT || 'Add-ons'); });
 }
-function setLineMods(i, names) {
-  var c = cart[i]; if (!c) return;
+function setLineMods(i, names, list) {
+  var c = (list || cart)[i]; if (!c) return;
   if (c.bp == null) { c.bp = c.p; c.bk = c.k; }   /* the plain price and cost, kept so add-ons can change */
   var mods = [];
   addonsFor(c).forEach(function (m) { if (names.indexOf(m.n) >= 0 && !isOut(m)) mods.push({ n: m.n, p: m.p, k: m.k }); });
@@ -1665,14 +1665,16 @@ function setLineMods(i, names) {
 }
 function modsText(it) { return hasMods(it) ? it.mods.map(function (m) { return ' + ' + m.n; }).join('') : ''; }
 function modsFromModal() { return [].map.call(document.querySelectorAll('#addonChips button.on'), function (b) { return b.getAttribute('data-chip'); }); }
-function setLineNote(i, text) {
-  var c = cart[i]; if (!c) return;
+function setLineNote(i, text, list) {
+  var c = (list || cart)[i]; if (!c) return;
   text = txt(text, 80).trim();
   if (text) c.note = text; else delete c.note;
-  renderCart();
+  if (!list) renderCart();
 }
-function openLineNote(i) {
-  var c = cart[i]; if (!c) return;
+/* list and w: the Change page passes its own line (w 'chg'); who: whom the note is for, when not the whole line */
+function openLineNote(i, list, w, who) {
+  var c = (list || cart)[i]; if (!c) return;
+  var wa = w ? ' data-w="' + w + '"' : '';
   var have = (c.note || '').split(', ').filter(Boolean), adds = addonsFor(c), on = (c.mods || []).map(function (m) { return m.n; });
   var d = dealDef(c), picks = '';
   if (d && hasParts(c)) d.parts.forEach(function (dp, j) {
@@ -1683,7 +1685,7 @@ function openLineNote(i) {
       return '<button type="button" data-chip="' + esc(n) + '"' + (gone && n !== cur ? ' disabled' : n === cur ? ' class="on"' : '') + '>' + esc(n) + (gone ? ' <small>out today</small>' : '') + '</button>';
     }).join('') + '</div>';
   });
-  openModal('<h2 id="modalTitle">' + (adds.length ? 'Add-ons and note' : picks ? 'Choices and note' : 'Note for the kitchen') + '</h2><p class="deal-tier"><b>' + esc(label(c)) + '</b>' + (c.q > 1 ? ', all ' + c.q : '') + '</p>' +
+  openModal('<h2 id="modalTitle">' + (adds.length ? 'Add-ons and note' : picks ? 'Choices and note' : 'Note for the kitchen') + '</h2><p class="deal-tier"><b>' + esc(label(c)) + '</b>' + (who ? ', ' + esc(who) : c.q > 1 ? ', all ' + c.q : '') + '</p>' +
     (hasParts(c) ? '<p class="deal-note">Each one holds ' + esc(partsText({ parts: c.parts, q: 1 })) + '.</p>' : '') +
     (picks ? picks + (adds.length ? '' : '<p class="deal-tier"><b>Note</b>, free</p>') : '') +
     (adds.length ? '<p class="deal-tier"><b>Add-ons</b>, priced</p><div class="chips tight addons" id="addonChips">' + adds.map(function (m) {
@@ -1695,9 +1697,9 @@ function openLineNote(i) {
     }).join('') + '</div>' +
     '<label for="noteText">Or type it</label>' +
     '<div class="split"><input type="text" id="noteText" maxlength="80" placeholder="e.g. no onions, sauce on the side" value="' + esc(have.filter(function (n) { return NOTE_CHIPS.indexOf(n) < 0; }).join(', ')) + '">' +
-    '<button type="button" class="btn primary" data-act="apply-note" data-i="' + i + '">Apply</button></div>' +
+    '<button type="button" class="btn primary" data-act="apply-note" data-i="' + i + '"' + wa + '>Apply</button></div>' +
     '<p class="deal-note">' + (adds.length ? 'Add-ons go on the price and the receipt; the note is free. Both print on the kitchen slip. ' : picks ? 'The choice and the note print on the kitchen slip and show on the kitchen screen. ' : 'The note prints on the kitchen slip and shows on the kitchen screen. ') + 'Add the item again for a plain one.</p>' +
-    '<button type="button" class="btn quiet" data-act="clear-note" data-i="' + i + '">' + (adds.length ? 'Plain, no add-ons or note' : 'No note') + '</button>');
+    '<button type="button" class="btn quiet" data-act="clear-note" data-i="' + i + '"' + wa + '>' + (adds.length ? 'Plain, no add-ons or note' : 'No note') + '</button>');
 }
 function noteFromModal() {
   var picked = [].map.call(document.querySelectorAll('#noteChips button.on'), function (b) { return b.getAttribute('data-chip'); });
@@ -4082,9 +4084,50 @@ function changeDiff(o) {
   var delta = 0; added.forEach(function (it) { delta += it.p * it.q; }); removed.forEach(function (it) { delta -= it.p * it.q; });
   return { added: added, removed: removed, delta: delta, text: added.map(function (it) { return '+' + it.q + ' ' + label(it); }).concat(removed.map(function (it) { return '-' + it.q + ' ' + label(it); })).join(', ') };
 }
+/* how many of each line the order already had: what is over that is new, and only the new can take a note */
+function chgBeforeQ(o) {
+  var bq = {};
+  effectiveItems(o).forEach(function (it) { var k = lineKey(it); bq[k] = (bq[k] || 0) + it.q; });
+  return bq;
+}
+function chgNewQ(i) {
+  var o = chg && findOrder(chg.id), it = chg && chg.items[i]; if (!o || !it) return 0;
+  return Math.max(0, it.q - (chgBeforeQ(o)[lineKey(it)] || 0));
+}
+/* two lines with the same item, add-ons and note become one, so the change is counted once */
+function chgMerge() {
+  var seen = {}, out = [];
+  chg.items.forEach(function (it) { var k = lineKey(it); if (seen[k]) seen[k].q += it.q; else { seen[k] = it; out.push(it); } });
+  chg.items = out;
+}
+/* the note is set on a copy of just the new ones; the order's own ones stay as they were */
+function chgNoteOpen(i) {
+  var it = chg && chg.items[i], n = chgNewQ(i); if (!it || !n) return;
+  var t = copy(it); t.q = n;
+  chg.noteFor = { i: i, k: lineKey(it), q: n, tmp: [t] };
+  openLineNote(0, chg.noteFor.tmp, 'chg', n === it.q ? '' : n === 1 ? 'the new one' : 'the ' + n + ' new');
+}
+function chgNoteApply(clear) {
+  var f = chg && chg.noteFor; if (!f) return;
+  chg.noteFor = null;
+  var it = chg.items[f.i]; if (!it || lineKey(it) !== f.k || it.q < f.q) return;
+  if (clear) { setLineMods(0, [], f.tmp); setLineNote(0, '', f.tmp); }
+  else { setLineParts(0, partsFromModal(), f.tmp); setLineMods(0, modsFromModal(), f.tmp); setLineNote(0, noteFromModal(), f.tmp); }
+  it.q -= f.q;
+  chg.items.splice(f.i + 1, 0, f.tmp[0]);
+  if (it.q <= 0) chg.items.splice(f.i, 1);
+  chgMerge();
+  renderChange();
+}
+function chgNoteWord(it, n) {
+  var some = addonsFor(it).length ? 'Add-ons or a note' : choiceParts(it).length ? choiceParts(it).map(function (p) { return p.c; }).join(', ') + ' or a note' : 'Add a note';
+  if (n < it.q) return some + ' for the new ' + (n === 1 ? 'one' : n);
+  return it.note || hasMods(it) ? 'Change the note' : some;
+}
 function renderChange() {
   if (!chg || !$('tabChange')) return;
   var o = findOrder(chg.id); if (!o) { closeChangePage(); return; }
+  var bq = chgBeforeQ(o);
   var tileScroll = $('chgTiles') ? $('chgTiles').scrollTop : 0;
   var d = changeDiff(o), paid = o.payment !== 'Unpaid', mv = Math.round(d.delta * (100 - Math.min(100, Math.max(0, num(o.discountPct)))) / 100);
   if (paid && TAX.enabled) mv = TAX.compute([{ p: d.delta, q: 1 }], Math.round(d.delta * Math.min(100, Math.max(0, num(o.discountPct))) / 100), chg.pay || (o.deal ? 'Card' : o.payment)).total;
@@ -4095,15 +4138,19 @@ function renderChange() {
     : 'Not paid yet: this updates the order and prints a change slip. Removing an item asks why straight away.';
   var list = '', cancelKeys = Object.keys(chg.cancels || {});
   chg.items.forEach(function (it, i) {
-    list += '<div class="line"><div><div class="line-name">' + esc(label(it)) + modsText(it) + '</div>' + (hasParts(it) ? '<div class="line-parts">' + esc(partsText(it)) + '</div>' : '') + (it.note ? '<div class="line-note">' + esc(it.note) + '</div>' : '') + '</div>' +
-      '<div class="stepper"><button type="button" data-act="chg-dec" data-i="' + i + '" aria-label="One less">\u2212</button><b>' + it.q + '</b><button type="button" data-act="chg-inc" data-i="' + i + '" aria-label="One more">+</button></div>' +
+    var nq = Math.max(0, it.q - (bq[lineKey(it)] || 0));
+    list += '<div class="line' + (nq ? ' chg-added' : '') + '"><span class="line-sn num" aria-hidden="true">' + (i + 1) + '</span><div class="line-info"><div class="line-name">' + esc(label(it)) + modsText(it) +
+      (nq ? ' <span class="chg-new">' + (nq === it.q ? 'New' : '+' + nq + ' new') + '</span>' : '') + '</div>' +
+      (hasParts(it) ? '<div class="line-parts">' + esc(partsText(it)) + '</div>' : '') + (it.note ? '<div class="line-note">' + esc(it.note) + '</div>' : '') +
+      (nq ? '<button type="button" class="line-note-btn" data-act="chg-note" data-i="' + i + '">' + esc(chgNoteWord(it, nq)) + '</button>' : '') + '</div>' +
+      '<div class="stepper"><button type="button" data-act="chg-dec" data-i="' + i + '" aria-label="One less ' + esc(label(it)) + '">\u2212</button><b>' + it.q + '</b><button type="button" data-act="chg-inc" data-i="' + i + '" aria-label="One more ' + esc(label(it)) + '">+</button></div>' +
       '<div class="line-total">' + n0(it.p * it.q) + '</div></div>';
   });
   if (cancelKeys.length) {
     list += '<p class="deal-tier"><b>Cancelled</b></p>';
     cancelKeys.forEach(function (k) {
       var c = chg.cancels[k];
-      list += '<div class="line chg-cancel-line"><div><div class="line-name">' + esc(c.n || k) + '</div>' +
+      list += '<div class="line chg-cancel-line"><span class="line-sn" aria-hidden="true"></span><div class="line-info"><div class="line-name">' + esc(c.n || k) + '</div>' +
         '<div class="line-note">' + esc(chgCancelWhyText(c)) + (c.q > 1 ? ' · ×' + c.q : '') + '</div></div></div>';
     });
   }
@@ -4142,6 +4189,10 @@ function renderChange() {
 }
 function changeQty(i, by) {
   var it = chg.items[i]; if (!it) return;
+  if (by < 0 && chgNewQ(i) > 0) {   /* one just added here: taking it back off is not a cancel */
+    it.q -= 1; if (it.q <= 0) chg.items.splice(i, 1);
+    renderChange(); return;
+  }
   if (by < 0) { askCancelWhy(i); return; }
   it.q += by;
   clearCancelCredit(it, by);
@@ -5968,8 +6019,9 @@ function onClick(ev) {
     case 'discount': openDiscount(); break;
     case 'apply-disc': ui.deal = null; setDiscount($('discountPct').value); closeModal(); break;
     case 'line-note': openLineNote(i); break;
-    case 'apply-note': setLineParts(i, partsFromModal()); setLineMods(i, modsFromModal()); setLineNote(i, noteFromModal()); closeModal(); break;
-    case 'clear-note': setLineMods(i, []); setLineNote(i, ''); closeModal(); break;
+    case 'apply-note': if (el.getAttribute('data-w') === 'chg') chgNoteApply(false); else { setLineParts(i, partsFromModal()); setLineMods(i, modsFromModal()); setLineNote(i, noteFromModal()); } closeModal(); break;
+    case 'clear-note': if (el.getAttribute('data-w') === 'chg') chgNoteApply(true); else { setLineMods(i, []); setLineNote(i, ''); } closeModal(); break;
+    case 'chg-note': chgNoteOpen(i); break;
     case 'rekitchen': rekitchen(id); break;
     case 'waiter': openWaiter(); break;
     case 'person-add': askPerson(0); break;
