@@ -186,6 +186,7 @@ var pin = '', loginRole = 'barista', fails = 0, lockTimer = null, customWarned =
 /* The owner signs in with the admin email and password (15 Dec 2026), then picks POS Admin or HR. */
 var ownerIn = false, ownChecking = false, hrIssued = '';
 var HR_TOKEN_KEY = 'fatman_hr_token', HR_URL = CFG.HR_URL || '/hr';
+var HR_API = CFG.HR_API_BASE || String(CFG.API_RPC_BASE || '/api/v1/rpc').replace(/\/rpc\/?$/, '') + '/hr';
 var cursor = 0, outbox = {}, migrated = false, epoch = '', skew = 0, skewTold = false, shrinking = false;
 var auth = null, sessionPin = '', checking = false;
 
@@ -1087,14 +1088,100 @@ function ownerTryLogin() {
     $('ownPass').focus();
   });
 }
+function modulesShown() { return !$('modulesScreen').classList.contains('hidden'); }
+var modTimer = null;
 function openModules(name) {
   ownerIn = true; lastActive = Date.now();
   $('loginScreen').classList.add('hidden');
   $('ownerScreen').classList.add('hidden');
   $('modulesScreen').classList.remove('hidden');
-  if (name != null) $('modHi').textContent = name ? 'Welcome, ' + name : 'Welcome';
+  if (name != null) {
+    var n = String(name || '').trim() || 'Owner';
+    $('modName').textContent = n; $('modHi').textContent = n;
+    $('modAv').textContent = n.charAt(0).toUpperCase();
+  }
   $('verLblM').textContent = BRAND.app + ' ' + (CFG.VERSION || '');
+  modClock();
+  if (!modTimer) modTimer = setInterval(function () { if (modulesShown()) modClock(); }, 15000);
+  loadModData();
   window.scrollTo(0, 0);
+}
+function modClock() {
+  var d = new Date(), h = d.getHours();
+  $('modGreet').textContent = h < 4 ? 'Still open' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  $('modDay').textContent = bizLabel();
+  $('mxClock').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+function loadModData() { loadModPos(); loadModHr(); }
+function clockLabel(slot) { var h = (DAY_CUTOFF_HOUR + slot) % 24; return h === 0 ? '12 AM' : h === 12 ? 'Noon' : (h % 12) + (h < 12 ? ' AM' : ' PM'); }
+function stampNote(id, text) { $(id).textContent = text; }
+/* POS card: today so far, from the server (pos_today), the same sums as the dashboard's Today tab */
+function loadModPos() {
+  var o = auth && auth.roles && auth.roles.owner, tok = o && o.token;
+  if (!BACKEND || !tok) { stampNote('mxPosNote', 'Today\'s figures need the internet.'); return; }
+  api('pos_today', { token: tok }, function (err, res) {
+    if (err || !res || !res.ok) {
+      stampNote('mxPosNote', res && res.error === 'auth' ? 'Sign in again to see today\'s figures.' : 'Could not load today\'s figures just now.');
+      return;
+    }
+    $('mxSales').innerHTML = esc(n0(res.sales)) + '<small>PKR</small>';
+    $('mxOrders').textContent = n0(res.orders);
+    $('mxAvg').textContent = res.orders ? n0(res.sales / res.orders) : '0';
+    $('mxUnpaid').textContent = n0(res.unpaid);
+    var vs = $('mxVs');
+    if (num(res.prevByNow) > 0) {
+      var pct = Math.round((num(res.sales) - num(res.prevByNow)) / num(res.prevByNow) * 100);
+      vs.textContent = (pct >= 0 ? '▲ ' : '▼ ') + Math.abs(pct) + '% vs yesterday by this time';
+      vs.className = 'mx-vs ' + (pct >= 0 ? 'up' : 'down');
+    } else vs.className = 'mx-vs hidden';
+    var hours = Array.isArray(res.hours) ? res.hours : [], nowSlot = num(res.nowSlot), first = 8, max = 0, i, h = '';
+    for (i = 0; i < 24; i++) { if (num(hours[i]) > 0 && i < first) first = i; if (num(hours[i]) > max) max = num(hours[i]); }
+    for (i = first; i < 24; i++) {
+      var v = num(hours[i]), cls = i > nowSlot ? 'later' : i === nowSlot ? 'now' : '';
+      h += '<i class="' + cls + '" style="--h:' + (max ? Math.max(4, Math.round(v / max * 100)) : 4) + '%" title="' + esc(clockLabel(i) + ': ' + n0(v) + ' PKR') + '"></i>';
+    }
+    $('mxBars').innerHTML = h;
+    var mid = first + Math.round((24 - first) / 2);
+    $('mxAxis').innerHTML = '<span>' + esc(clockLabel(first)) + '</span><span>' + esc(clockLabel(mid)) + '</span><span>' + esc(clockLabel(24)) + '</span>';
+    stampNote('mxPosNote', 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+  });
+}
+/* HR card: who is in right now, late today and leave waiting, from the HR sign-in this device holds */
+var FACE_TONES = ['#F5C538', '#A8D5B5', '#F6B4B8', '#BFD7F2', '#E8D3B0', '#D9C8F0'];
+function hrGet(path, tok) {
+  return fetch(HR_API + path, { headers: { Authorization: 'Bearer ' + tok }, cache: 'no-store' }).then(function (r) {
+    if (!r.ok) throw new Error('http ' + r.status);
+    return r.json();
+  });
+}
+function loadModHr() {
+  var tok = '';
+  try { tok = localStorage.getItem(HR_TOKEN_KEY) || ''; } catch (e) {}
+  if (!tok || !window.fetch || !window.Promise) { stampNote('mxHrNote', 'HR needs the internet.'); return; }
+  /* late counts on the business day (a night shift that began yesterday is still today's until 04:00) */
+  var d = new Date(), today = isoOf(d), yday = isoOf(new Date(d.getTime() - 86400000)), bday = isoNow();
+  Promise.all([hrGet('/dashboard', tok), hrGet('/attendance?from=' + yday + '&to=' + today + '&limit=500', tok)]).then(function (out) {
+    var k = (out[0] && out[0].data && out[0].data.kpis) || {}, rows = (out[1] && out[1].data) || [];
+    var seen = {}, inside = [], late = 0, now = Date.now();
+    rows.forEach(function (r) {
+      var emp = r.employee || {}, id = String(emp._id || r.employee || '');
+      if (r.workDate === bday && (r.status === 'Late' || num(r.lateMinutes) > 0)) late++;
+      var since = r.timeInAt ? now - Date.parse(r.timeInAt) : -1;   /* same rule as HR's "Inside now" */
+      if (r.currentlyInside && since >= 0 && since < 18 * 3600000 && id && !seen[id]) { seen[id] = 1; inside.push(emp); }
+    });
+    $('mxIn').textContent = inside.length;
+    $('mxOf').textContent = k.activeEmployees != null ? '/ ' + num(k.activeEmployees) : '';
+    $('mxLate').textContent = late;
+    $('mxLeave').textContent = num(k.pendingHr);
+    var show = inside.slice(0, 6), more = inside.length - show.length;
+    $('mxFaces').innerHTML = show.map(function (emp, i) {
+      var nm = String(emp.displayName || '?'), first = nm.split(/\s+/)[0];
+      var pic = /^https:\/\//.test(String(emp.photoUrl || '')) ? '<img src="' + esc(emp.photoUrl) + '" alt="">' : esc(nm.charAt(0).toUpperCase());
+      return '<span class="mx-face" title="' + esc(nm) + '"><span style="background:' + FACE_TONES[i % FACE_TONES.length] + '">' + pic + '</span><em>' + esc(first) + '</em></span>';
+    }).join('') + (more > 0 ? '<span class="mx-face more"><span>+' + more + '</span><em>more</em></span>' : '') +
+      (inside.length ? '' : '<span class="mx-note" style="opacity:.7">Nobody is in right now.</span>');
+    stampNote('mxHrNote', 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+  }).catch(function () { stampNote('mxHrNote', 'Could not load HR just now.'); });
 }
 function openPosAdmin() {
   $('modulesScreen').classList.add('hidden');
@@ -6390,6 +6477,10 @@ function init() {
     if (ev.key === 'Enter' && ev.target.tagName === 'INPUT' && !$('modal').classList.contains('hidden')) {
       var go = $('modalCard').querySelector('.btn.primary, .btn.dark:not([disabled])'); if (go) { ev.preventDefault(); go.click(); } return;
     }
+    if (modulesShown() && !ev.metaKey && !ev.ctrlKey && !ev.altKey && $('modal').classList.contains('hidden')) {
+      if (ev.key === '1') { openPosAdmin(); return; }
+      if (ev.key === '2') { openHr(); return; }
+    }
     if (role || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (ev.target && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;
     if (/^\d$/.test(ev.key)) {
@@ -6456,6 +6547,7 @@ function init() {
     if (!document.hidden && role) { refreshAll(); runSync(); }
   });
   setInterval(function () {
+    if (ownerIn && modulesShown() && !document.hidden) loadModData();
     if (!role) {
       if (ownerIn && Date.now() - lastActive > OWNER_IDLE_MS) { logout('Locked after 5 minutes idle'); return; }
       $('loginDay').textContent = bizLabel(); return;

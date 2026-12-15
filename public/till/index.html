@@ -75,38 +75,70 @@
   </section>
 </main>
 
-<!-- ============ MODULES: what the owner opens after signing in ============ -->
+<!-- ============ MODULES: the owner's home after signing in, with today's figures (15 Dec 2026) ============ -->
 <main id="modulesScreen" class="modules hidden">
-  <header class="mod-top">
-    <div class="mod-brand">
-      <img src="/img/logo.png" alt="" class="mod-logo">
-      <span class="wordmark">FATMAN</span>
+  <header class="mx-hero">
+    <div class="mx-bar">
+      <div class="mx-brand"><img src="/img/logo.png" alt="" class="mx-logo"><span class="wordmark">FATMAN</span></div>
+      <div class="mx-me">
+        <span class="mx-who"><span class="mod-av" id="modAv" aria-hidden="true">A</span><span><b id="modName">Admin</b><small>Owner</small></span></span>
+        <button type="button" class="mx-lock" data-act="logout">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+          Lock
+        </button>
+      </div>
     </div>
-    <button type="button" class="btn quiet" data-act="logout">Lock</button>
+    <div class="mx-hello">
+      <p class="mx-day"><span id="modDay"></span> · <span id="mxClock"></span></p>
+      <h1 class="mx-title"><span id="modGreet">Good evening</span>,<br><span id="modHi">Admin</span></h1>
+      <p class="mx-sub">Here is today so far. Pick where to go.</p>
+    </div>
   </header>
-  <section class="mod-body">
-    <p class="mod-hi" id="modHi">Welcome</p>
-    <h1 class="mod-title">What do you want to open?</h1>
-    <div class="mod-grid">
-      <button type="button" class="mod-card pos" data-act="mod-pos">
-        <span class="mod-ico" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
-        </span>
-        <b>POS Admin Dashboard</b>
-        <span class="mod-desc">Sales, profit, orders, stock, people and settings</span>
-        <i class="mod-go" aria-hidden="true">Open →</i>
-      </button>
-      <button type="button" class="mod-card hr" data-act="mod-hr">
-        <span class="mod-ico" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.8c1.7.8 2.7 2.6 3 5.2"/></svg>
-        </span>
-        <b>HR</b>
-        <span class="mod-desc">Staff, attendance, timesheets and leave</span>
-        <i class="mod-go" aria-hidden="true">Open →</i>
-      </button>
-    </div>
-    <p class="ver" id="verLblM"></p>
+
+  <section class="mx-grid">
+    <button type="button" class="mx-card pos" data-act="mod-pos">
+      <span class="mx-top">
+        <span class="mx-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></span>
+        <span class="mx-name"><b>POS Admin</b><small>Sales, orders, stock and close day</small></span>
+        <span class="mx-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </span>
+      <span class="mx-big">
+        <span class="mx-lbl">Sales today</span>
+        <span class="mx-num" id="mxSales">—</span>
+        <span class="mx-vs hidden" id="mxVs"></span>
+      </span>
+      <span class="mx-stats">
+        <span><b id="mxOrders">—</b> orders</span>
+        <span><b id="mxAvg">—</b> average bill</span>
+        <span><b id="mxUnpaid">—</b> unpaid</span>
+      </span>
+      <span class="mx-bars" id="mxBars" aria-hidden="true"></span>
+      <span class="mx-axis" id="mxAxis" aria-hidden="true"></span>
+      <span class="mx-note" id="mxPosNote"></span>
+      <kbd class="mod-key" aria-hidden="true">1</kbd>
+    </button>
+
+    <button type="button" class="mx-card hr" data-act="mod-hr">
+      <span class="mx-top">
+        <span class="mx-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.8c1.7.8 2.7 2.6 3 5.2"/></svg></span>
+        <span class="mx-name"><b>HR</b><small>Staff, attendance, timesheets and leave</small></span>
+        <span class="mx-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </span>
+      <span class="mx-big">
+        <span class="mx-lbl"><i class="mx-live"></i>In right now</span>
+        <span class="mx-num"><span id="mxIn">—</span><small id="mxOf"></small></span>
+      </span>
+      <span class="mx-stats">
+        <span><b id="mxLate">—</b> late today</span>
+        <span><b id="mxLeave">—</b> leave to approve</span>
+      </span>
+      <span class="mx-faces" id="mxFaces"></span>
+      <span class="mx-note" id="mxHrNote"></span>
+      <kbd class="mod-key" aria-hidden="true">2</kbd>
+    </button>
   </section>
+
+  <p class="mx-foot"><span id="verLblM"></span> · Locks itself after 5 minutes idle</p>
 </main>
 
 <!-- ============ BARISTA ============ -->
