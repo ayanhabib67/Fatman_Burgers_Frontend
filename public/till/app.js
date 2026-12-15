@@ -183,6 +183,9 @@ var VENDORS_ON = !!CFG.VENDORS;
 var more = {};
 EXTRA.forEach(function (k) { more[k] = []; });
 var pin = '', loginRole = 'barista', fails = 0, lockTimer = null, customWarned = false;
+/* The owner signs in with the admin email and password (15 Dec 2026), then picks POS Admin or HR. */
+var ownerIn = false, ownChecking = false, hrIssued = '';
+var HR_TOKEN_KEY = 'fatman_hr_token', HR_URL = CFG.HR_URL || '/hr';
 var cursor = 0, outbox = {}, migrated = false, epoch = '', skew = 0, skewTold = false, shrinking = false;
 var auth = null, sessionPin = '', checking = false;
 
@@ -975,6 +978,7 @@ function tickLock() {
   show(); lockTimer = setInterval(show, 1000);
 }
 function pressKey(k) {
+  if (ownerByEmail()) return;
   if (lockLeft() > 0) { bump($('pinDots'), 'bad'); return; }
   if (k === 'back') pin = pin.slice(0, -1);
   else if (pin.length < PIN_DIGITS) pin += k;
@@ -1034,6 +1038,76 @@ function renderLogin() {
   $('verLblO').textContent = BRAND.app + ' ' + (CFG.VERSION || '');
   drawDots();
   if (lockLeft() > 0) tickLock();
+  showLoginMode();
+}
+/* ---- the owner: email and password, then the modules page (15 Dec 2026) ---- */
+function ownerByEmail() { return BACKEND && loginRole === 'owner'; }
+function ownMsg(t, bad) { var m = $('ownMsg'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); }
+function showLoginMode() {
+  var em = ownerByEmail();
+  $('ownerForm').classList.toggle('hidden', !em);
+  $('pinBox').classList.toggle('hidden', em);
+  if (!em) return;
+  if (!$('ownMsg').classList.contains('bad')) ownMsg('');
+  if (!$('loginScreen').classList.contains('hidden') && window.matchMedia && window.matchMedia('(pointer:fine)').matches) {
+    setTimeout(function () { ($('ownEmail').value ? $('ownPass') : $('ownEmail')).focus(); }, 30);
+  }
+}
+/* lets a device that has signed in before open the dashboard when the server is out of reach */
+function ownerVer(email, pass) { return verifier('owner', 'email|' + email + '|' + pass); }
+function ownerTryLogin() {
+  if (ownChecking) return;
+  var email = $('ownEmail').value.trim().toLowerCase(), pass = $('ownPass').value;
+  if (!email || !pass) { ownMsg(email ? 'Enter your password.' : 'Enter your email.', true); bump($('ownerForm'), 'bad'); ($('ownEmail').value ? $('ownPass') : $('ownEmail')).focus(); return; }
+  ownChecking = true; $('ownGo').disabled = true; ownMsg('Checking');
+  api('pos_owner_login', { outlet: OUTLET, email: email, password: pass, device: { label: auth.device } }, function (err, res) {
+    ownChecking = false; $('ownGo').disabled = false;
+    var known = auth.roles.owner;
+    if (err) {
+      if (known && known.ver && known.email === email && known.ver === ownerVer(email, pass)) {
+        $('ownEmail').value = ''; $('ownPass').value = ''; ownMsg('');
+        openModules(known.name || '');
+        toast('Server out of reach. The dashboard shows what this device has; HR needs the internet.');
+      } else ownMsg('Could not reach the server. Check the internet and try again.', true);
+      return;
+    }
+    if (res.ok) {
+      var name = (res.hr && res.hr.name) || '';
+      auth.roles.owner = { token: res.token, ver: ownerVer(email, pass), pv: (res.pv || {}).owner || 0, email: email, name: name };
+      delete auth.ownerEmail; saveAuth();
+      $('ownEmail').value = ''; $('ownPass').value = ''; ownMsg('');
+      if (res.hr && res.hr.token) { hrIssued = res.hr.token; try { localStorage.setItem(HR_TOKEN_KEY, res.hr.token); } catch (e) {} }
+      openModules(name);
+      return;
+    }
+    $('ownPass').value = ''; bump($('ownerForm'), 'bad');
+    if (res.error === 'locked') ownMsg('Too many wrong tries. Try again in ' + waitText(res.wait) + '.', true);
+    else if (res.error === 'not_owner') ownMsg('This account is not an admin, so it cannot open the owner side.', true);
+    else ownMsg('Wrong email or password. Try again.', true);
+    $('ownPass').focus();
+  });
+}
+function openModules(name) {
+  ownerIn = true; lastActive = Date.now();
+  $('loginScreen').classList.add('hidden');
+  $('ownerScreen').classList.add('hidden');
+  $('modulesScreen').classList.remove('hidden');
+  if (name != null) $('modHi').textContent = name ? 'Welcome, ' + name : 'Welcome';
+  $('verLblM').textContent = BRAND.app + ' ' + (CFG.VERSION || '');
+  window.scrollTo(0, 0);
+}
+function openPosAdmin() {
+  $('modulesScreen').classList.add('hidden');
+  $('modBack').classList.remove('hidden');
+  if (role === 'owner') { $('ownerScreen').classList.remove('hidden'); refreshAll(); window.scrollTo(0, 0); return; }
+  login('owner');
+}
+function openHr() {
+  var t = '';
+  try { t = localStorage.getItem(HR_TOKEN_KEY) || ''; } catch (e) {}
+  /* HR has no sign-in page of its own: without the token from this sign-in it would only come back here */
+  if (!t) { toast('HR needs the internet. Lock, then sign in again once the server is back.'); return; }
+  window.location.assign(HR_URL);
 }
 function login(r) {
   role = r; lastActive = Date.now();
@@ -1084,6 +1158,15 @@ function logout(msg, forced) {
   $('loginScreen').classList.remove('hidden');
   $('baristaScreen').classList.add('hidden');
   $('ownerScreen').classList.add('hidden');
+  $('modulesScreen').classList.add('hidden');
+  $('modBack').classList.add('hidden');
+  $('ownEmail').value = ''; $('ownPass').value = '';
+  if (ownerIn) {
+    ownerIn = false;
+    /* the HR sign-in this lock started goes too, so nobody opens HR from this tablet after the owner leaves */
+    try { if (hrIssued && localStorage.getItem(HR_TOKEN_KEY) === hrIssued) localStorage.removeItem(HR_TOKEN_KEY); } catch (e) {}
+    hrIssued = '';
+  }
   renderLogin();
   if (msg) toast(msg);
 }
@@ -5974,7 +6057,7 @@ function onClick(ev) {
   var el = ev.target.closest ? ev.target.closest('[data-act],[data-cat],[data-k],[data-tab],button[data-otab],[data-role],[data-d],[data-chip],[data-deal],[data-waiter]') : null;
   if (!el) { if (ev.target === $('modal')) closeModal(); return; }
   if (el.hasAttribute('data-k')) { pressKey(el.getAttribute('data-k')); return; }
-  if (el.hasAttribute('data-role')) { loginRole = el.getAttribute('data-role'); pin = ''; setSeg('roleSeg', loginRole); drawDots(); if (!lockLeft()) pinMsg('Enter your PIN'); return; }
+  if (el.hasAttribute('data-role')) { loginRole = el.getAttribute('data-role'); pin = ''; setSeg('roleSeg', loginRole); drawDots(); if (!lockLeft()) pinMsg('Enter your PIN'); showLoginMode(); return; }
   if (el.hasAttribute('data-tab')) { showTab(el.getAttribute('data-tab')); return; }
   if (el.hasAttribute('data-otab')) { showOTab(el.getAttribute('data-otab')); return; }
   if (el.hasAttribute('data-cat')) { ui.cat = el.getAttribute('data-cat'); ui.q = ''; $('searchInput').value = ''; renderCats(); renderTiles(); return; }
@@ -6266,6 +6349,14 @@ function onClick(ev) {
     case 'export-json': exportJson(); break;
     case 'pin-line': makePinLine(); break;
     case 'logout': logout(); break;
+    case 'mod-pos': openPosAdmin(); break;
+    case 'mod-hr': openHr(); break;
+    case 'mod-back': if (role === 'owner') { $('ownerScreen').classList.add('hidden'); openModules(null); } break;
+    case 'own-eye': (function () {
+      var p = $('ownPass'), show = p.type === 'password';
+      p.type = show ? 'text' : 'password'; el.textContent = show ? 'Hide' : 'Show';
+      el.setAttribute('aria-pressed', String(show)); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    })(); break;
   }
 }
 function bindSeg(id, fn) {
@@ -6292,6 +6383,7 @@ function init() {
     }).join('');
   });
   document.addEventListener('click', onClick);
+  $('ownerForm').addEventListener('submit', function (ev) { ev.preventDefault(); ownerTryLogin(); });
   document.addEventListener('keydown', function (ev) {
     lastActive = Date.now();
     if (ev.key === 'Escape' && !$('modal').classList.contains('hidden')) { closeModal(); return; }
@@ -6299,6 +6391,7 @@ function init() {
       var go = $('modalCard').querySelector('.btn.primary, .btn.dark:not([disabled])'); if (go) { ev.preventDefault(); go.click(); } return;
     }
     if (role || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.target && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;
     if (/^\d$/.test(ev.key)) {
       pressKey(ev.key);
       var k = document.querySelector('#keypad [data-k="' + ev.key + '"]'); bump(k, 'hit'); setTimeout(function () { k.classList.remove('hit'); }, 140);
@@ -6363,7 +6456,10 @@ function init() {
     if (!document.hidden && role) { refreshAll(); runSync(); }
   });
   setInterval(function () {
-    if (!role) { $('loginDay').textContent = bizLabel(); return; }
+    if (!role) {
+      if (ownerIn && Date.now() - lastActive > OWNER_IDLE_MS) { logout('Locked after 5 minutes idle'); return; }
+      $('loginDay').textContent = bizLabel(); return;
+    }
     if (role === 'owner' && Date.now() - lastActive > OWNER_IDLE_MS) { logout('Dashboard locked after 5 minutes idle'); return; }
     if (!document.hidden) { runSync(); if (Date.now() - menuAt > 110000) loadMenuFromServer(); }
   }, 60000);

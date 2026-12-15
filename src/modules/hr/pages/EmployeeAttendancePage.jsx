@@ -3,22 +3,77 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { hrClient } from '@/shared/api/hrClient';
 import { useHrAuth } from '@/shared/hr/HrAuthContext';
 import { toast } from '@/shared/components/Toast';
-import { Avatar, CountUp, fmtHours, fmtTime } from '@/shared/components/ui';
+import { Avatar, CountUp, Empty, fmtHours, fmtTime } from '@/shared/components/ui';
 import {
-  KINDS,
-  dayTags,
   fmtDay,
+  isInsideNow,
   monthLabel,
   monthOf,
   monthRange,
   shiftMonth,
   summarize,
   todayYmd,
-  weekdayOf,
   workedMinutes,
 } from '@/modules/hr/lib/attendance';
 
-const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/* One word and one colour a day. */
+const STATUS = {
+  present: ['Present', 'p-green'],
+  late: ['Late', 'p-amber'],
+  early: ['Left early', 'p-gold'],
+  half: ['Half day', 'p-purple'],
+  absent: ['Absent', 'p-red'],
+  leave: ['Leave', 'p-blue'],
+  off: ['Day off', 'p-grey'],
+  holiday: ['Holiday', 'p-grey'],
+  today: ['Not in yet', 'p-grey'],
+};
+
+const fmtMins = (m) => (m < 60 ? `${m} min` : fmtHours(m));
+
+function noteFor(row) {
+  if (!row) return '';
+  const bits = [];
+  if (row.lateMinutes > 0) bits.push(`${fmtMins(row.lateMinutes)} late`);
+  if (row.earlyMinutes > 0 && row.timeIn && row.timeOut) bits.push(`left ${fmtMins(row.earlyMinutes)} early`);
+  return bits.join(' · ');
+}
+
+function DayRow({ ymd, kind, row, today, now }) {
+  const inside = isInsideNow(row, now);
+  const [label, pill] = STATUS[kind] || ['', ''];
+  const note = noteFor(row);
+  const done = row?.timeIn && row?.timeOut;
+  return (
+    <tr className={`${kind === 'off' || kind === 'holiday' ? 'ts-off' : ''}${ymd === today ? ' ts-today' : ''}`}>
+      <td className="ts-date">
+        <b>{fmtDay(ymd, { day: 'numeric', month: 'short' })}</b>
+        <span>{fmtDay(ymd, { weekday: 'short' })}</span>
+      </td>
+      <td className="ts-time">
+        {row?.timeIn ? fmtTime(row.timeIn) : row?.timeOut ? <span className="ts-miss">No check-in</span> : <span className="ts-none">—</span>}
+      </td>
+      <td className="ts-time">
+        {inside ? (
+          <span className="ts-inside">
+            <span className="live-dot" /> Inside
+          </span>
+        ) : row?.timeOut ? (
+          fmtTime(row.timeOut)
+        ) : row?.timeIn ? (
+          <span className="ts-miss">No check-out</span>
+        ) : (
+          <span className="ts-none">—</span>
+        )}
+      </td>
+      <td className="ts-hours">{done || inside ? fmtHours(workedMinutes(row, now)) : <span className="ts-none">—</span>}</td>
+      <td>
+        {label ? <span className={`pill ${pill}`}>{label}</span> : null}
+        {note ? <span className="ts-note">{note}</span> : null}
+      </td>
+    </tr>
+  );
+}
 
 function startMonth(search, today) {
   const m = /^(\d{4})-(\d{1,2})$/.exec(search.get('month') || '');
@@ -37,8 +92,15 @@ export default function EmployeeAttendancePage() {
   const [month, setMonth] = useState(() => startMonth(search, today));
   const [employee, setEmployee] = useState(null);
   const [byDate, setByDate] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
   const range = useMemo(() => monthRange(month), [month]);
   const isCurrent = range.start <= today && today <= range.end;
+
+  // Keeps "Inside" and its hours current while the page stays open.
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (!employeeId) return;
@@ -70,7 +132,11 @@ export default function EmployeeAttendancePage() {
     [employee, byDate, range.days, today]
   );
 
-  const lead = (weekdayOf(range.start) + 6) % 7; // Monday first
+  // Newest day first; nothing after today, nothing before they joined.
+  const shown = useMemo(
+    () => kinds.filter(({ ymd, kind }) => ymd <= today && kind !== 'before' && kind !== 'future').reverse(),
+    [kinds, today]
+  );
 
   return (
     <section className="stack">
@@ -115,8 +181,8 @@ export default function EmployeeAttendancePage() {
           </div>
           {isAdmin ? (
             <>
-              <Link to="/hr/timesheets" className="btn-ghost">
-                ← All
+              <Link to="/hr/attendance" className="btn-ghost">
+                ← Attendance
               </Link>
               <Link to={`/hr/directory/${employeeId}`} className="btn-ghost">
                 ✎ Edit
@@ -126,74 +192,54 @@ export default function EmployeeAttendancePage() {
         </div>
       </div>
 
-      <div className="tiles">
-        <div className="tile rise tone-green" style={{ '--i': 1 }}>
-          <span className="tile-n">
-            <CountUp value={sum.present} />
-          </span>
-          <span className="tile-l">Present</span>
-        </div>
-        <div className="tile rise tone-amber" style={{ '--i': 2 }}>
-          <span className="tile-n">
-            <CountUp value={sum.late} />
-          </span>
-          <span className="tile-l">Late</span>
-        </div>
-        <div className="tile rise tone-red" style={{ '--i': 3 }}>
-          <span className="tile-n">
-            <CountUp value={sum.absent} />
-          </span>
-          <span className="tile-l">Absent</span>
-        </div>
-        <div className="tile rise tone-gold" style={{ '--i': 4 }}>
-          <span className="tile-n">
+      <div className="ts-stats">
+        {[
+          ['Present', sum.present, 'var(--matcha)'],
+          ['Late', sum.late, '#e0a21c'],
+          ['Left early', sum.early, 'var(--mustard)'],
+          ['Half day', sum.half, 'var(--plum)'],
+          ['Absent', sum.absent, 'var(--ketchup)'],
+          ['Leave', sum.leave, 'var(--sky)'],
+        ].map(([label, n, c], i) => (
+          <div key={label} className={`ts-stat rise${n ? '' : ' zero'}`} style={{ '--c': c, '--i': i + 1 }}>
+            <b>
+              <CountUp value={n} />
+            </b>
+            <span>{label}</span>
+          </div>
+        ))}
+        <div className="ts-stat rise" style={{ '--c': 'var(--ink)', '--i': 7 }}>
+          <b>
             <CountUp value={Math.round((sum.minutes / 60) * 10) / 10} decimals={1} />
             <small>hrs</small>
-          </span>
-          <span className="tile-l">
-            Worked{sum.leave ? ` · ${sum.leave} leave` : ''}
-          </span>
+          </b>
+          <span>Worked</span>
         </div>
       </div>
 
       {!byDate || !employee ? (
         <div className="skeleton h-[480px]" />
-      ) : (
-        <div className="cal">
-          {DOW.map((d) => (
-            <div key={d} className="cal-dow">
-              {d}
-            </div>
-          ))}
-          {Array.from({ length: lead }, (_, i) => (
-            <div key={`pad-${i}`} className="cal-day pad" aria-hidden />
-          ))}
-          {kinds.map(({ ymd, kind, row }, d) => {
-            const k = ymd === today && kind === 'today' ? 'today' : kind;
-            const dayNum = Number(ymd.slice(8));
-            const tags = dayTags(row);
-            return (
-              <div key={ymd} className={`cal-day k-${k}`} style={{ '--d': d }}>
-                <div className="cal-date">
-                  <b>{dayNum}</b>
-                  <span>
-                    {dayNum === 1 || d === 0 ? fmtDay(ymd, { month: 'short' }) : fmtDay(ymd, { weekday: 'short' })}
-                  </span>
-                </div>
-                {KINDS[kind]?.label ? (
-                  <span className={`pill ${KINDS[kind].pill} self-start`}>{KINDS[kind].label}</span>
-                ) : null}
-                {row?.timeIn ? (
-                  <span className="cal-times">
-                    {fmtTime(row.timeIn)} → {row.currentlyInside ? 'inside' : fmtTime(row.timeOut)}
-                  </span>
-                ) : null}
-                {tags.length ? <span className="text-[11.5px] font-bold text-[var(--amber)]">{tags.join(' · ')}</span> : null}
-                {row?.timeIn ? <span className="cal-hours">{fmtHours(workedMinutes(row))}</span> : null}
-              </div>
-            );
-          })}
+      ) : shown.length ? (
+        <div className="data-card overflow-x-auto">
+          <table className="data-table ts-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>In</th>
+                <th>Out</th>
+                <th>Hours</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(({ ymd, kind, row }) => (
+                <DayRow key={ymd} ymd={ymd} kind={kind} row={row} today={today} now={now} />
+              ))}
+            </tbody>
+          </table>
         </div>
+      ) : (
+        <Empty title="No days yet" hint="Nothing to show for this month." />
       )}
     </section>
   );

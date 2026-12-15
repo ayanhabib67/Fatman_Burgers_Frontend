@@ -3,16 +3,16 @@ import { Link } from 'react-router-dom';
 import { hrClient } from '@/shared/api/hrClient';
 import { toast } from '@/shared/components/Toast';
 import { Avatar, BigTime, CountUp, Empty, fmtHours } from '@/shared/components/ui';
-import { KINDS, addDays, dayKind, dayTags, fmtDay, todayYmd, workedMinutes } from '@/modules/hr/lib/attendance';
+import { KINDS, addDays, dayKind, dayTags, fmtDay, isInsideNow, todayYmd, workedMinutes } from '@/modules/hr/lib/attendance';
 
 const FILTERS = [
-  { key: 'came', label: 'Came in', tone: 'green', test: (r) => ['present', 'late', 'half'].includes(r.kind) },
-  { key: 'inside', label: 'Inside now', tone: 'ink', test: (r) => Boolean(r.day?.currentlyInside) },
+  { key: 'came', label: 'Came in', tone: 'green', test: (r) => ['present', 'late', 'early', 'half'].includes(r.kind) },
+  { key: 'inside', label: 'Inside now', tone: 'ink', test: (r) => isInsideNow(r.day) },
   { key: 'late', label: 'Late', tone: 'amber', test: (r) => r.kind === 'late' },
   { key: 'absent', label: 'Absent', tone: 'red', test: (r) => r.kind === 'absent' },
 ];
 
-const ORDER = { present: 0, late: 0, half: 1, leave: 2, today: 3, absent: 4, off: 5, holiday: 5, before: 6, future: 7 };
+const ORDER = { present: 0, late: 0, early: 0, half: 1, leave: 2, today: 3, absent: 4, off: 5, holiday: 5, before: 6, future: 7 };
 
 export default function AttendancePage() {
   const today = todayYmd();
@@ -184,7 +184,7 @@ export default function AttendancePage() {
             <span className="text-right">Status</span>
           </div>
           {shown.map(({ emp, day, kind }, idx) => {
-            const inside = Boolean(day?.currentlyInside);
+            const inside = isInsideNow(day, now);
             const tags = dayTags(day);
             return (
               <Link
@@ -192,6 +192,7 @@ export default function AttendancePage() {
                 to={`/hr/timesheets/${emp._id}?date=${workDate}`}
                 className="att-row rise"
                 style={{ '--i': Math.min(idx, 12) }}
+                title={`Open ${emp.displayName}'s timesheet`}
               >
                 <div className="att-who">
                   <Avatar name={emp.displayName} src={emp.photoUrl} size={46} dim={!day?.timeIn} />
@@ -219,8 +220,8 @@ export default function AttendancePage() {
                 </div>
                 <div>
                   <span className="att-cell-l">Hours</span>
-                  <span className={`att-time${day?.timeIn ? '' : ' muted'}`}>
-                    {day?.timeIn ? fmtHours(workedMinutes(day, now)) : '—'}
+                  <span className={`att-time${(day?.timeIn && day?.timeOut) || inside ? '' : ' muted'}`}>
+                    {(day?.timeIn && day?.timeOut) || inside ? fmtHours(workedMinutes(day, now)) : '—'}
                   </span>
                 </div>
                 <div className="att-status">
@@ -230,6 +231,9 @@ export default function AttendancePage() {
                     </span>
                   ))}
                   {KINDS[kind]?.label ? <span className={`pill ${KINDS[kind].pill}`}>{KINDS[kind].label}</span> : null}
+                  <span className="att-go" aria-hidden>
+                    ›
+                  </span>
                 </div>
               </Link>
             );

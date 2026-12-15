@@ -1779,7 +1779,22 @@ a.att-row:hover {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
+  align-items: center;
   gap: 6px;
+}
+
+/* every row opens that person's timesheet */
+.att-go {
+  margin-left: 4px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: #b9b4a6;
+  transition: transform 0.2s var(--ease), color 0.2s;
+}
+a.att-row:hover .att-go {
+  color: var(--ink);
+  transform: translateX(3px);
 }
 
 @media (max-width: 860px) {
@@ -1938,6 +1953,122 @@ a.ts-row:hover {
   width: 12px;
   height: 12px;
   border-radius: 4px;
+}
+
+/* timesheet: the month's counts */
+.ts-stats {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+.ts-stat {
+  padding: 14px 16px 13px;
+  border-radius: 16px;
+  background: #fff;
+  border-top: 4px solid var(--c, var(--line-strong));
+  box-shadow: var(--shadow), inset 0 0 0 1px var(--line);
+}
+.ts-stat b {
+  display: block;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1;
+}
+.ts-stat b small {
+  margin-left: 4px;
+  font-family: var(--body);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--mocha);
+}
+.ts-stat span {
+  display: block;
+  margin-top: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mocha);
+}
+.ts-stat.zero b {
+  color: #cbc6b8;
+}
+@media (max-width: 1060px) {
+  .ts-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .ts-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* timesheet: one line a day */
+.ts-table tbody td {
+  padding: 13px 16px;
+}
+.ts-date {
+  white-space: nowrap;
+}
+.ts-date b {
+  font-weight: 800;
+}
+.ts-date span {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mocha);
+}
+.ts-time,
+.ts-hours {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ts-miss {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--amber);
+}
+.ts-none {
+  color: #b9b4a6;
+}
+.ts-inside {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 800;
+  color: var(--matcha);
+}
+.ts-note {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mocha);
+  white-space: nowrap;
+}
+.ts-table tbody tr.ts-off td {
+  background: #fbf8f0;
+}
+.ts-table tbody tr.ts-today td {
+  background: #fffbea;
+}
+.ts-table tbody tr.ts-today td:first-child {
+  box-shadow: inset 4px 0 0 var(--ink);
+}
+@media (max-width: 640px) {
+  .ts-table tbody td {
+    padding: 11px 10px;
+  }
+  .ts-date span,
+  .ts-note {
+    display: block;
+    margin: 3px 0 0;
+  }
 }
 
 /* month calendar */

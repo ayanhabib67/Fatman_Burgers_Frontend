@@ -10,7 +10,6 @@ export const mainNav = [
   { key: 'home', label: 'Home', path: '/hr', end: true, roles: ALL },
   { key: 'staff', label: 'Staff', path: '/hr/directory', roles: ['admin'] },
   { key: 'attendance', label: 'Attendance', path: '/hr/attendance', end: true, roles: ['admin'] },
-  { key: 'timesheets', label: 'Timesheets', path: '/hr/timesheets', roles: ['admin'] },
   // Staff who sign in see their own month instead
   { key: 'mine', label: 'My timesheet', path: '/hr/timesheets/me', roles: ['employee'] },
   { key: 'leave-me', label: 'Leave', path: '/hr/leave', roles: ['employee'] },

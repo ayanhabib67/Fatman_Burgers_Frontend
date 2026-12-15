@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { mainNavFor, moreNavFor } from '@/modules/registry';
+import { TILL_URL, mainNavFor, moreNavFor } from '@/modules/registry';
 import { useHrAuth } from '@/shared/hr/HrAuthContext';
 import { Avatar } from '@/shared/components/ui';
 
@@ -118,7 +118,16 @@ export default function AppLayout() {
                 <span>{ROLE_LABEL[role] || role}</span>
               </div>
             </div>
-            <button type="button" className="hr-out" onClick={logout} title="Sign out" aria-label="Sign out">
+            <button
+              type="button"
+              className="hr-out"
+              onClick={() => {
+                logout();
+                window.location.replace(TILL_URL);
+              }}
+              title="Sign out"
+              aria-label="Sign out"
+            >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden>
                 <path d="M12 3v8" />
                 <path d="M6.3 7.5a8 8 0 1 0 11.4 0" />
