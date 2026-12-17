@@ -118,9 +118,6 @@ export default function HrHomePage() {
               <Link to="/hr/attendance" className="btn-on-banner gold">
                 Today’s attendance
               </Link>
-              <Link to="/hr/timesheets" className="btn-on-banner outline">
-                Timesheets
-              </Link>
             </>
           ) : (
             <>

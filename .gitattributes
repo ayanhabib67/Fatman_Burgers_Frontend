@@ -1,0 +1,2 @@
+# Windows batch files need CRLF line endings to run reliably
+public/print-agent/*.cmd text eol=crlf

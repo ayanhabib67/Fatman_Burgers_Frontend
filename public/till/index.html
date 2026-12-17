@@ -43,6 +43,20 @@
         <button type="button" data-role="owner" aria-pressed="false">Owner</button>
       </div>
 
+      <!-- the owner signs in with the admin email and password, right here (15 Dec 2026) -->
+      <form id="ownerForm" class="owner-login hidden" autocomplete="off" novalidate>
+        <label class="field"><span class="field-l">Email</span>
+          <input type="email" id="ownEmail" name="owner-email" autocomplete="off" inputmode="email" spellcheck="false" maxlength="200" placeholder="admin@fatman.com"></label>
+        <label class="field"><span class="field-l">Password</span>
+          <span class="pass-wrap">
+            <input type="password" id="ownPass" name="password" autocomplete="current-password" maxlength="200" placeholder="Your password">
+            <button type="button" class="pass-eye" data-act="own-eye" id="ownEye" aria-label="Show password" aria-pressed="false">Show</button>
+          </span></label>
+        <p id="ownMsg" class="pin-msg" aria-live="assertive"></p>
+        <button type="submit" class="btn primary own-go" id="ownGo">Sign in</button>
+      </form>
+
+      <div id="pinBox">
       <div id="pinDots" class="dots" role="img" aria-label="PIN, 0 of 4 digits entered"></div>
       <p id="pinMsg" class="pin-msg" aria-live="assertive">Enter your PIN</p>
 
@@ -55,9 +69,76 @@
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9l-6 6M11 9l6 6"/></svg>
         </button>
       </div>
+      </div>
       <p class="ver" id="verLbl"></p>
     </div>
   </section>
+</main>
+
+<!-- ============ MODULES: the owner's home after signing in, with today's figures (15 Dec 2026) ============ -->
+<main id="modulesScreen" class="modules hidden">
+  <header class="mx-hero">
+    <div class="mx-bar">
+      <div class="mx-brand"><img src="/img/logo.png" alt="" class="mx-logo"><span class="wordmark">FATMAN</span></div>
+      <div class="mx-me">
+        <span class="mx-who"><span class="mod-av" id="modAv" aria-hidden="true">A</span><span><b id="modName">Admin</b><small>Owner</small></span></span>
+        <button type="button" class="mx-lock" data-act="logout">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+          Lock
+        </button>
+      </div>
+    </div>
+    <div class="mx-hello">
+      <p class="mx-day"><span id="modDay"></span> · <span id="mxClock"></span></p>
+      <h1 class="mx-title"><span id="modGreet">Good evening</span>,<br><span id="modHi">Admin</span></h1>
+      <p class="mx-sub">Here is today so far. Pick where to go.</p>
+    </div>
+  </header>
+
+  <section class="mx-grid">
+    <button type="button" class="mx-card pos" data-act="mod-pos">
+      <span class="mx-top">
+        <span class="mx-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></span>
+        <span class="mx-name"><b>POS Admin</b><small>Sales, orders, stock and close day</small></span>
+        <span class="mx-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </span>
+      <span class="mx-big">
+        <span class="mx-lbl">Sales today</span>
+        <span class="mx-num" id="mxSales">—</span>
+        <span class="mx-vs hidden" id="mxVs"></span>
+      </span>
+      <span class="mx-stats">
+        <span><b id="mxOrders">—</b> orders</span>
+        <span><b id="mxAvg">—</b> average bill</span>
+        <span><b id="mxUnpaid">—</b> unpaid</span>
+      </span>
+      <span class="mx-bars" id="mxBars" aria-hidden="true"></span>
+      <span class="mx-axis" id="mxAxis" aria-hidden="true"></span>
+      <span class="mx-note" id="mxPosNote"></span>
+      <kbd class="mod-key" aria-hidden="true">1</kbd>
+    </button>
+
+    <button type="button" class="mx-card hr" data-act="mod-hr">
+      <span class="mx-top">
+        <span class="mx-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.8c1.7.8 2.7 2.6 3 5.2"/></svg></span>
+        <span class="mx-name"><b>HR</b><small>Staff, attendance, timesheets and leave</small></span>
+        <span class="mx-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </span>
+      <span class="mx-big">
+        <span class="mx-lbl"><i class="mx-live"></i>In right now</span>
+        <span class="mx-num"><span id="mxIn">—</span><small id="mxOf"></small></span>
+      </span>
+      <span class="mx-stats">
+        <span><b id="mxLate">—</b> late today</span>
+        <span><b id="mxLeave">—</b> leave to approve</span>
+      </span>
+      <span class="mx-faces" id="mxFaces"></span>
+      <span class="mx-note" id="mxHrNote"></span>
+      <kbd class="mod-key" aria-hidden="true">2</kbd>
+    </button>
+  </section>
+
+  <p class="mx-foot"><span id="verLblM"></span> · Locks itself after 5 minutes idle</p>
 </main>
 
 <!-- ============ BARISTA ============ -->
@@ -71,6 +152,7 @@
       <button type="button" data-tab="sell" class="on">Sell</button>
       <button type="button" data-tab="orders">Orders <b id="tabUnpaid" class="tab-badge hidden">0</b></button>
       <button type="button" data-tab="till">Till</button>
+      <button type="button" data-tab="credit" id="creditTabBtn">Credit</button>
       <button type="button" data-tab="kitchen" id="kdsTab" class="hidden">Kitchen <b id="kdsLate" class="tab-badge hidden">0</b></button>
     </nav>
     <div class="top-actions">
@@ -144,6 +226,7 @@
           <button type="button" data-v="Cash" class="on">Cash</button>
           <button type="button" data-v="Card">Card</button>
           <button type="button" data-v="Transfer">Transfer</button>
+          <button type="button" data-v="Credit">Credit</button>
         </div>
         <div class="cash-in hidden" id="cashIn">
           <div class="cash-in-row">
@@ -249,6 +332,21 @@
     </div>
   </section>
 
+  <!-- CREDIT (14 Dec 2026): staff credit on the counter, behind the Credit PIN -->
+  <section id="tabCredit" class="page hidden">
+    <div class="page-in">
+      <form class="cr-lock" id="crLock" autocomplete="off">
+        <span class="cr-lock-ico" aria-hidden="true"></span>
+        <h2 class="cr-lock-t">Staff credit is locked</h2>
+        <p class="cr-lock-s">Enter the Credit PIN to see who ate what and what is still to settle. The owner's PIN works too.</p>
+        <input type="password" id="crPin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="Credit PIN" placeholder="4-digit PIN">
+        <button type="submit" class="btn primary" id="crOpen">Open staff credit</button>
+        <p class="hint">It locks again when you leave this tab, and after 10 minutes.</p>
+      </form>
+      <div id="crHere"></div>
+    </div>
+  </section>
+
   <!-- TILL -->
   <section id="tabTill" class="page hidden">
     <div class="page-in">
@@ -323,7 +421,18 @@
       <div class="card form kp-card hidden" id="kpCard">
         <span class="field-l">Kitchen printer</span>
         <p class="hint" id="kpTillNote"></p>
-        <p class="hint">To print the kitchen's slips in the kitchen, open the till on the device that prints to the kitchen printer, sign in with the Counter PIN and tap the button below there. With no PC in the kitchen, that device can be this PC: open the till in a second Chrome profile (its own desktop shortcut) whose printer is the kitchen printer. Not a second window of this profile: that would make this till the kitchen printer too.</p>
+        <div class="kp-lan" id="kpLan">
+          <p class="kp-lan-h"><b>Kitchen printer on the network</b> (no PC in the kitchen)</p>
+          <p class="hint">This PC sends every kitchen slip (counter and waiter orders, changes, voids) straight to the kitchen's network printer, through the Fatman print agent on this PC. The customers' slips still print here.</p>
+          <label for="kpLanIp">Kitchen printer's IP address</label>
+          <div class="split"><input type="text" id="kpLanIp" inputmode="decimal" maxlength="15" placeholder="e.g. 192.168.1.100" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn secondary" data-act="lan-check">Check</button></div>
+          <p class="hint kp-lan-state" id="kpLanState" role="status"></p>
+          <div class="btn-row"><button type="button" class="btn secondary" data-act="lan-test">Print a test slip there</button>
+            <button type="button" class="btn primary" data-act="lan-toggle" id="kpLanToggle">Send kitchen slips there</button></div>
+          <p class="hint">No agent on this PC yet: <a href="/print-agent/index.html" target="_blank" rel="noopener">install the print agent</a>. The first time, Chrome asks to let this site reach devices on your network: choose Allow.</p>
+        </div>
+        <p class="hint">Or, with a device in the kitchen that has its own printer: open the till on that device, sign in with the Counter PIN and tap the button below there (not here: that would make this till the kitchen printer).</p>
         <div class="btn-row"><button type="button" class="btn secondary" data-act="station-on">Make this the kitchen printer</button></div>
       </div>
       <div class="card form kp-card hidden" id="bellCard">
@@ -361,6 +470,7 @@
       <div class="top-actions">
         <button type="button" class="gas-pill hidden" data-gas="pill" id="gasPillO"></button>
         <button type="button" class="sync-pill" data-act="sync" id="syncO"><i></i><span>Ready</span></button>
+        <button type="button" class="btn quiet onDark hidden" data-act="mod-back" id="modBack">Modules</button>
         <button type="button" class="btn quiet onDark" data-act="logout">Lock</button>
       </div>
     </div>
@@ -384,6 +494,7 @@
     <button type="button" data-otab="today" class="on">Today</button>
     <button type="button" data-otab="pass">Pass <b id="oTabLate" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="accounts">Accounts <b id="oTabOwed" class="tab-badge hidden">0</b></button>
+    <button type="button" data-otab="credit">Credit <b id="oTabCredit" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="days">Close day</button>
     <button type="button" data-otab="deals">Deals</button>
     <button type="button" data-otab="stock">Stock <b id="oTabLow" class="tab-badge hidden">0</b></button>
@@ -502,6 +613,52 @@
       <input type="text" id="acctName" maxlength="40" placeholder="A person, a company, a delivery app">
       <button type="submit" class="btn secondary">Add account</button>
     </form>
+   </div>
+
+   <div id="oCredit" class="hidden">
+   <!-- one view for both: it sits here for the owner and moves into the counter's Credit tab there -->
+   <div id="creditView">
+    <div class="cr-head">
+      <div class="cr-title">
+        <h2 class="h">Staff credit</h2>
+        <p class="hint">Staff eat now and settle at month end, in cash or from salary.</p>
+      </div>
+      <div class="cr-head-r">
+        <div class="cr-month" role="group" aria-label="Which month">
+          <button type="button" data-act="credit-month" data-step="-1" aria-label="Month before"><i class="cr-arrow left" aria-hidden="true"></i></button>
+          <b id="creditMonthLbl"></b>
+          <button type="button" data-act="credit-month" data-step="1" id="creditNext" aria-label="Month after"><i class="cr-arrow" aria-hidden="true"></i></button>
+        </div>
+        <button type="button" class="btn sm secondary cr-counter" data-act="credit-lock">Lock</button>
+      </div>
+    </div>
+    <p class="cr-note hidden" id="creditNote"></p>
+    <div class="cr-sum" id="creditSum"></div>
+    <div class="h-row"><h2 class="h">Who ate what <span class="soft cr-tip" id="creditTip">Tap a name to see the list and settle</span></h2>
+      <span id="creditAll" class="credit-all hidden">
+        <button type="button" class="btn sm secondary" data-act="credit-copy-all">Copy month list</button>
+        <button type="button" class="btn sm secondary" data-act="credit-csv">Download CSV</button>
+      </span>
+    </div>
+    <div id="creditList" class="cr-list"></div>
+    <details class="cr-names cr-owner">
+      <summary><span>Names on the credit list <span class="soft" id="creditNamesN"></span></span><i class="cr-arrow down" aria-hidden="true"></i></summary>
+      <p class="hint">The counter adds a new name just by typing it. Waiters are always on the list; they are added and removed in Settings, Waiters.</p>
+      <div id="creditPeople" class="cr-chips"></div>
+      <div class="cr-add">
+        <input type="text" id="creditName" maxlength="40" placeholder="Add a name, for example Chef Akram" autocomplete="off" aria-label="Name to add">
+        <button type="button" class="btn sm secondary" data-act="credit-add">Add name</button>
+      </div>
+    </details>
+    <details class="cr-names cr-owner">
+      <summary><span>Credit PIN for the counter <span class="soft" id="creditPinState"></span></span><i class="cr-arrow down" aria-hidden="true"></i></summary>
+      <p class="hint">The counter's Credit tab opens with this PIN, and your Owner PIN opens it too. Give it only to whoever should see staff credit. At the counter they can settle in cash; cutting from salary stays with you.</p>
+      <div class="cr-add">
+        <input type="password" id="creditPinNew" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="New 4-digit PIN" autocomplete="off" aria-label="New Credit PIN">
+        <button type="button" class="btn sm secondary" data-act="credit-pin-save">Save PIN</button>
+      </div>
+    </details>
+   </div>
    </div>
 
    <div id="oDays" class="hidden">

@@ -6,9 +6,6 @@ import ErrorBoundary from '@/shared/components/ErrorBoundary';
 import { useHrAuth } from '@/shared/hr/HrAuthContext';
 import { TILL_URL, isPosOnly } from '@/modules/registry';
 
-const HrLoginPage = lazy(() =>
-  import('@/modules/hr').then((m) => ({ default: m.HrLoginPage }))
-);
 const HrHomePage = lazy(() =>
   import('@/modules/hr').then((m) => ({ default: m.HrHomePage }))
 );
@@ -29,9 +26,6 @@ const AttendancePage = lazy(() =>
 );
 const EmployeeAttendancePage = lazy(() =>
   import('@/modules/hr').then((m) => ({ default: m.EmployeeAttendancePage }))
-);
-const TimesheetsPage = lazy(() =>
-  import('@/modules/hr').then((m) => ({ default: m.TimesheetsPage }))
 );
 const StaffBoardPage = lazy(() =>
   import('@/modules/hr').then((m) => ({ default: m.StaffBoardPage }))
@@ -60,7 +54,8 @@ function LazyRoute({ children }) {
 function RequireHr({ children }) {
   const { user, loading } = useHrAuth();
   if (loading) return <PageLoader label="Checking session…" />;
-  if (!user) return <Navigate to="/hr/login" replace />;
+  // Signing in happens on the till only (Owner tab: email and password), 15 Dec 2026
+  if (!user) return <ToTill />;
   // POS operators only get the till — never HR pages
   if (isPosOnly(user.hrRole)) {
     window.location.replace(TILL_URL);
@@ -69,17 +64,16 @@ function RequireHr({ children }) {
   return children;
 }
 
+/** The till at /till/ is the one front door: HR has no sign-in page of its own. */
+function ToTill() {
+  window.location.replace(TILL_URL);
+  return <PageLoader label="Opening FatMan…" />;
+}
+
 export default function AppRouter() {
   return (
     <Routes>
-      <Route
-        path="/hr/login"
-        element={
-          <LazyRoute>
-            <HrLoginPage />
-          </LazyRoute>
-        }
-      />
+      <Route path="/hr/login" element={<ToTill />} />
 
       <Route
         element={
@@ -160,14 +154,8 @@ export default function AppRouter() {
             </LazyRoute>
           }
         />
-        <Route
-          path="/hr/timesheets"
-          element={
-            <LazyRoute>
-              <TimesheetsPage />
-            </LazyRoute>
-          }
-        />
+        {/* The month list is gone: each person's timesheet opens from Attendance. */}
+        <Route path="/hr/timesheets" element={<Navigate to="/hr/attendance" replace />} />
         <Route
           path="/hr/timesheets/:employeeId"
           element={
@@ -210,7 +198,7 @@ export default function AppRouter() {
         />
       </Route>
 
-      <Route path="/" element={<Navigate to="/hr" replace />} />
+      <Route path="/" element={<ToTill />} />
       <Route path="*" element={<Navigate to="/hr" replace />} />
     </Routes>
   );
