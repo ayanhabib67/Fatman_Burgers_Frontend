@@ -1876,7 +1876,7 @@ function fpStoreText(p) {
   if (p.state === 'OPEN') return 'Open on Foodpanda';
   if (p.state === 'CLOSED_UNTIL') return 'Closed until ' + (fpClock(p.until) || 'later');
   if (p.state === 'CLOSED_TODAY') return 'Closed for today';
-  if (p.state === 'CLOSED') return 'Closed until opened here';
+  if (p.state === 'CLOSED') return p.changeable ? 'Closed until opened here' : 'Closed by Foodpanda';
   if (p.state === 'INACTIVE') return 'Not active on Foodpanda';
   return String(p.state || 'Unknown');
 }
