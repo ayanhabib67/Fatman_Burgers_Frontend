@@ -1868,7 +1868,8 @@ function fpModSend() {
 /* ---- the store on Foodpanda: open, or closed for a while (Till tab). Foodpanda's own answer says what is allowed. ---- */
 var fpStore = { at: 0, busy: false, res: null, want: null };
 var FP_CLOSE_WHY = { TOO_BUSY_KITCHEN: 'Kitchen too busy', TOO_BUSY_NO_DRIVERS: 'No riders', TECHNICAL_PROBLEM: 'Technical problem', UPDATES_IN_MENU: 'Menu being updated',
-  BAD_WEATHER: 'Bad weather', HOLIDAY_SPECIAL_DAY: 'Holiday', CLOSED: 'Closed', FOOD_QUALITY: 'Food quality', OTHER: 'Other' };
+  BAD_WEATHER: 'Bad weather', HOLIDAY_SPECIAL_DAY: 'Holiday', CLOSED: 'Closed', FOOD_QUALITY: 'Food quality', REFURBISHMENT: 'Renovation',
+  RESTRICTED_VISIBILITY: 'Hidden by Foodpanda', OTHER: 'Other' };
 function fpStoreAllowed() { return BACKEND && role === 'barista' && !isRole('waiter') && !(me && me.dev) && !!token(); }
 function fpMinText(m) { return m >= 60 && m % 60 === 0 ? (m / 60) + (m === 60 ? ' hour' : ' hours') : m + ' min'; }
 function fpStoreText(p) {
