@@ -1270,4 +1270,11 @@ body[data-me="waiter"] #ordersChanSeg,body[data-me="waiter"] [data-act="remake-a
 .fp-acts .btn{min-width:110px}
 .fp-busy{font-weight:700;color:var(--mocha)}
 .badge.fp{background:var(--berry-wash);color:var(--berry-deep)}
+.fp-note{font-size:14px;color:var(--espresso)}
+.fp-note b{color:var(--berry-deep);margin-right:4px}
+.fp-mod-row{align-items:center}
+.fp-store-st{font-size:16px;margin:6px 0}
+.fp-store-st b.open{color:var(--matcha)}
+.fp-store-st b.shut{color:var(--danger)}
+.fp-store-btns{flex-wrap:wrap}
 @media (max-width:760px){.fp-row{flex-direction:column;align-items:stretch}.fp-acts .btn{flex:1}}
