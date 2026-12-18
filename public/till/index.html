@@ -152,6 +152,7 @@
       <button type="button" data-tab="sell" class="on">Sell</button>
       <button type="button" data-tab="orders">Orders <b id="tabUnpaid" class="tab-badge hidden">0</b></button>
       <button type="button" data-tab="till">Till</button>
+      <button type="button" data-tab="stock" id="stockTabBtn">Stock &amp; Expenses</button>
       <button type="button" data-tab="credit" id="creditTabBtn">Credit</button>
       <button type="button" data-tab="kitchen" id="kdsTab" class="hidden">Kitchen <b id="kdsLate" class="tab-badge hidden">0</b></button>
     </nav>
@@ -345,6 +346,86 @@
   </section>
 
   <!-- TILL -->
+  <!-- STOCK IN: weigh what arrived on the stock scale, type what was paid (18 Dec 2026) -->
+  <section id="tabStock" class="page hidden">
+    <div class="page-in wgh">
+      <div class="wgh-top">
+        <div>
+          <h1 class="wgh-h">Stock &amp; Expenses</h1>
+          <p class="wgh-lead">Weigh meat and vegetables in on the scale, and log everything else paid from the till.</p>
+        </div>
+        <div class="wgh-today" id="wghToday"></div>
+      </div>
+      <div class="wgh-grid">
+        <div class="wgh-pick">
+          <div class="seg" id="wghCat" role="group" aria-label="Kind of stock">
+            <button type="button" data-v="meat" class="on">Meat</button>
+            <button type="button" data-v="veg">Vegetables</button>
+          </div>
+          <div class="wgh-items" id="wghItems"></div>
+        </div>
+        <div class="wgh-side">
+          <div class="wgh-scale none" id="wghScale">
+            <div class="wgh-scale-top"><span class="wgh-state" id="wghState">Not connected</span><span class="wgh-what">Stock scale</span></div>
+            <p class="wgh-w"><b class="num" id="wghW">0.000</b><span>kg</span></p>
+            <p class="wgh-note" id="wghNote"></p>
+            <div id="wghConn"></div>
+          </div>
+          <form class="wgh-form wgh-none" id="wghForm" autocomplete="off" novalidate>
+            <div class="wgh-sel" id="wghSel"></div>
+            <div class="wgh-fields">
+              <div>
+                <span class="wgh-lab" id="wghKgLab">Weight</span>
+                <div class="wgh-in wgh-ro" role="status" aria-labelledby="wghKgLab"><b id="wghKg">0.000</b><span>kg</span></div>
+                <p class="wgh-hint" id="wghKgNote"></p>
+              </div>
+              <div>
+                <label for="wghAmt">Paid for it</label>
+                <div class="wgh-in"><input type="number" id="wghAmt" inputmode="numeric" min="0" step="1" placeholder="0"><span>PKR</span></div>
+                <p class="wgh-hint" id="wghAmtNote"></p>
+              </div>
+            </div>
+            <button type="submit" class="btn primary big" id="wghAdd">Add to stock</button>
+            <p class="wgh-hint">Paid from the till, so the drawer goes down by this much. Keep the supplier's receipt.</p>
+          </form>
+        </div>
+      </div>
+      <h2 class="h">Weighed in today</h2>
+      <div id="wghList" class="rows"></div>
+
+      <div class="two wgh-exp">
+        <div>
+          <h2 class="h">Log an expense</h2>
+          <form class="card form" id="bExpForm" autocomplete="off">
+            <label>Items on this receipt</label>
+            <div id="bExpLines" class="exp-lines" data-form="b">
+              <div class="exp-line">
+                <input type="text" class="exp-item-name" placeholder="Item name" maxlength="40" aria-label="Item name">
+                <input type="number" class="exp-item-amt" inputmode="numeric" min="0" placeholder="Rate" aria-label="Rate">
+                <button type="button" class="btn sm quiet exp-line-x" data-act="exp-line-del" aria-label="Remove item">×</button>
+              </div>
+            </div>
+            <button type="button" class="btn sm secondary" data-act="exp-line-add" data-form="b">+ Add another item</button>
+            <p class="hint exp-total">Total paid from the till <b id="bExpTotal" class="num">0</b> PKR</p>
+            <select id="bExpLine" aria-label="Which line of the books"></select>
+            <select id="bExpStock" aria-label="Stock item this adds to"></select>
+            <input type="number" id="bExpQty" class="hidden" inputmode="decimal" min="0" aria-label="How much arrived">
+            <div class="seg small" id="bExpType" role="group" aria-label="Kind of expense">
+              <button type="button" data-v="stock" class="on">Stock</button>
+              <button type="button" data-v="run">Running cost</button>
+            </div>
+            <button type="submit" class="btn secondary">Add expense</button>
+            <p class="hint">Keep the paper receipt. The owner sees every expense on the dashboard.</p>
+          </form>
+        </div>
+        <div>
+          <h2 class="h">Expenses logged today</h2>
+          <div id="bsExpList" class="rows"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="tabTill" class="page hidden">
     <div class="page-in">
       <div class="drawer-card">
@@ -373,7 +454,7 @@
 
       <div class="card pad" id="stockCardB">
         <h2 class="h flush">Stock</h2>
-        <p class="hint" id="bsStockNote">Count what is on the shelf at close, and record anything thrown away. Deliveries go in as a Stock expense below.</p>
+        <p class="hint" id="bsStockNote">Count what is on the shelf at close, and record anything thrown away. Deliveries go in on Stock &amp; Expenses.</p>
         <div class="btn-row">
           <button type="button" class="btn secondary" data-act="count-ask">Count the stock</button>
           <button type="button" class="btn secondary" data-act="waste-ask">Record waste</button>
@@ -383,38 +464,8 @@
         <p class="hint" id="outsNoteB"></p>
       </div>
 
-      <div class="two">
-        <div>
-          <h2 class="h">Best sellers today</h2>
-          <div id="bsTop" class="bars"></div>
-        </div>
-        <div>
-          <h2 class="h">Log an expense</h2>
-          <form class="card form" id="bExpForm" autocomplete="off">
-            <label>Items on this receipt</label>
-            <div id="bExpLines" class="exp-lines" data-form="b">
-              <div class="exp-line">
-                <input type="text" class="exp-item-name" placeholder="Item name" maxlength="40" aria-label="Item name">
-                <input type="number" class="exp-item-amt" inputmode="numeric" min="0" placeholder="Rate" aria-label="Rate">
-                <button type="button" class="btn sm quiet exp-line-x" data-act="exp-line-del" aria-label="Remove item">×</button>
-              </div>
-            </div>
-            <button type="button" class="btn sm secondary" data-act="exp-line-add" data-form="b">+ Add another item</button>
-            <p class="hint exp-total">Total paid from the till <b id="bExpTotal" class="num">0</b> PKR</p>
-            <select id="bExpLine" aria-label="Which line of the books"></select>
-            <select id="bExpStock" aria-label="Stock item this adds to"></select>
-            <input type="number" id="bExpQty" class="hidden" inputmode="decimal" min="0" aria-label="How much arrived">
-            <div class="seg small" id="bExpType" role="group" aria-label="Kind of expense">
-              <button type="button" data-v="stock" class="on">Stock</button>
-              <button type="button" data-v="run">Running cost</button>
-            </div>
-            <button type="submit" class="btn secondary">Add expense</button>
-            <p class="hint">Keep the paper receipt. The owner sees every expense on the dashboard.</p>
-          </form>
-          <h2 class="h">Expenses logged today</h2>
-          <div id="bsExpList" class="rows"></div>
-        </div>
-      </div>
+      <h2 class="h">Best sellers today</h2>
+      <div id="bsTop" class="bars"></div>
       <div class="card form kp-card hidden" id="kpCard">
         <span class="field-l">Kitchen printer</span>
         <p class="hint" id="kpTillNote"></p>
@@ -763,7 +814,7 @@
       <div class="card form hidden" id="kpOwnerCard">
         <span class="field-l">Kitchen printer</span>
         <p class="hint" id="kpOwnerNote"></p>
-        <p class="hint">On: kitchen slips print on the device in the kitchen (signed in with the Counter PIN, Till tab, Make this the kitchen printer), and the till prints only the customers' slips. If the kitchen printer goes offline for 2 minutes, the till prints the kitchen slips until it is back.</p>
+        <p class="hint">On: kitchen slips print on the device in the kitchen (signed in with the Counter PIN, Till tab, Make this the kitchen printer), and the till prints only the customers' slips (a waiter's order: when the counter taps Print slip in Orders). If the kitchen printer goes offline for 2 minutes, the till prints the kitchen slips until it is back.</p>
         <div class="btn-row"><button type="button" class="btn secondary" data-act="kitchen-toggle" id="kpToggle">Turn the kitchen printer on</button></div>
       </div>
 

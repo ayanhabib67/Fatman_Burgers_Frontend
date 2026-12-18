@@ -1261,7 +1261,8 @@ function logout(msg, forced) {
 /* ====== WAITER TABLETS AND THE KITCHEN PRINTER (10 Dec 2026) ======
    A waiter signs in on a tablet with their own PIN (the owner sets it under Settings > Waiters) and
    rings orders on the Counter screens with the money hidden. The order goes to the server at once.
-   The till hears of it within seconds, chimes, and prints the customer's TO PAY slip; the payment is
+   The till hears of it within seconds and rings its bell. Since 18 Dec 2026 it prints the customer's TO PAY slip only
+   when the counter taps Print slip in Orders (CFG.WAITER_SLIP_AUTO turns the old print-at-once back on); the payment is
    taken at the till as for any unpaid order.
    The kitchen's slips print on the kitchen printer: a device signed in with the Counter PIN and
    switched to "Kitchen printer", which prints every new order, every change and every void. Until the
@@ -1520,16 +1521,20 @@ function watchVoid(v, now) {
     if (print === 'void' && now - num(v.u || v.id) < WAITER_SLIP_MS) { sendToKitchen(voidSlipHtml(v, prev)); noteStation(v, 'Void'); }
   });
 }
+/* one claim per order, so only one till rings for it; the slip itself prints when the counter asks (Print slip in Orders) */
 function watchCustomerSlip(o, now) {
-  var key = 's:' + o.id, sig = slipSig(o);
+  var key = 's:' + o.id, sig = slipSig(o), auto = !!CFG.WAITER_SLIP_AUTO;
   if (kpSig[key] === sig || kpBusy[key]) return;
   claimSlip(key, [], sig, false, function (print) {
+    var no = ' #' + pad(o.no), tb = o.table ? ', table ' + o.table : '';
     if (print === 'new' && orderAge(o, now) < WAITER_SLIP_MS) {
-      sendToPrinter(slipHtml(o)); ring('order');
-      toast('New order #' + pad(o.no) + ' from ' + (o.waiter || 'a waiter') + (o.table ? ', table ' + o.table : '') + '. Slip printed.', ALERT_MS);
+      if (auto) sendToPrinter(slipHtml(o));
+      ring('order');
+      toast('New order' + no + ' from ' + (o.waiter || 'a waiter') + tb + '.' + (auto ? ' Slip printed.' : ' Print its slip from Orders if you need it.'), ALERT_MS);
     } else if (print === 'change') {
-      sendToPrinter(slipHtml(o)); ring('change');
-      toast((o.waiter || 'A waiter') + ' changed #' + pad(o.no) + (o.table ? ', table ' + o.table : '') + '. New slip printed.', ALERT_MS);
+      if (auto) sendToPrinter(slipHtml(o));
+      ring('change');
+      toast((o.waiter || 'A waiter') + ' changed' + no + tb + '.' + (auto ? ' New slip printed.' : ' Print a new slip from Orders if you need it.'), ALERT_MS);
     }
   });
 }
@@ -2633,7 +2638,7 @@ function confirmOrder(payment, acctWho, preId, okId, noGot) {
   orders.push(o);
   commit('orders', o.id);
   if (isRole('waiter')) {
-    /* the tablet prints nothing: the till prints the customer's slip and the kitchen gets its own */
+    /* the tablet prints nothing: the kitchen gets its own slip, and the till rings and prints the customer's slip when asked */
     resetOrderForm(); closeSheet(); refreshAll();
     showDone(o.no, 'Sent to the kitchen' + (o.table ? ' · table ' + o.table : ''));
     return;
@@ -5168,7 +5173,6 @@ function renderTill() {
       (late ? ' Includes ' + money(late) + ' paid today for earlier unpaid orders.' : '');
   }
   renderCloseCard('closeB');
-  fillStockSelect('bExpStock', 'bExpQty');
   renderStockBrief();
 
   var tally = {}, arr = [], h = '', max = 0;
@@ -5181,7 +5185,12 @@ function renderTill() {
       '<div class="track"><i style="width:' + Math.round(a.q / max * 100) + '%"></i></div></div>';
   });
   $('bsTop').innerHTML = h || none('Nothing sold yet today.');
-  h = '';
+}
+/* the counter's expense form and today's list, on the Stock & Expenses page. Weigh-ins have their own list just above, so they are left out here. */
+function renderTillExpenses() {
+  if (!$('bsExpList')) return;
+  fillStockSelect('bExpStock', 'bExpQty');
+  var ex = liveExpenses().filter(function (e) { return isToday(e) && e.wkg == null; }), h = '';
   for (var i = ex.length - 1; i >= 0; i--) {
     var bx = expenseItemsText(ex[i]);
     h += '<div class="row"><div class="row-main"><h3>' + esc(ex[i].name) + '</h3><p>' +
@@ -5209,6 +5218,7 @@ function fillStockSelect(selId, qtyId) {
 }
 function showTab(t) {
   if (t === 'credit' && (role !== 'barista' || isRole('waiter'))) { toast('Staff credit is kept at the till'); return; }
+  if (t === 'stock' && (role !== 'barista' || isRole('waiter'))) { toast('Stock is weighed in at the till'); return; }
   if (t !== 'change' && chg) {
     chg = null;
     if ($('chgPanel')) $('chgPanel').classList.remove('open');
@@ -5222,7 +5232,9 @@ function showTab(t) {
   $('tabSell').classList.toggle('hidden', t !== 'sell');
   $('tabOrders').classList.toggle('hidden', t !== 'orders');
   $('tabTill').classList.toggle('hidden', t !== 'till');
+  $('tabStock').classList.toggle('hidden', t !== 'stock');
   $('tabCredit').classList.toggle('hidden', t !== 'credit');
+  if (t === 'stock') renderWeigh();
   if (t === 'credit') renderCounterCredit(); else if (creditPass) lockCredit(true);   /* leaving the tab locks it */
   if ($('tabKitchen')) $('tabKitchen').classList.toggle('hidden', t !== 'kitchen');
   if ($('tabChange')) $('tabChange').classList.toggle('hidden', t !== 'change');
@@ -5234,6 +5246,154 @@ function showTab(t) {
     kdsTimer = setInterval(function () { if (BACKEND && !syncing) runSync(); renderKitchen(); }, 10000);
   }
   window.scrollTo(0, 0);
+}
+
+/* ====== STOCK IN BY WEIGHT (18 Dec 2026) ======
+   The stock scale weighs what arrived; the counter types what was paid. Each one is saved as a stock expense
+   (paid from the till) on that stock item, the same record the expense form makes, so the stock on hand, the
+   drawer and the owner's accounts all follow it. gas.js reads the scale and calls back here (FATMAN_TILL.onWeigh). */
+var wgh = { cat: 'meat', sel: 0, conn: '', last: null };   /* last: {kg, at} of the last weight taken from the scale */
+function weighScale() { return window.FATMAN_GAS && window.FATMAN_GAS.weigh ? window.FATMAN_GAS.weigh() : null; }
+function capName(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+function weighItems(cat) {
+  return ((CFG.WEIGH || {})[cat] || []).map(stockById).filter(function (it) { return it && (it.unit === 'g' || it.unit === 'kg'); });
+}
+function weighCatOf(id) { return ((CFG.WEIGH || {}).meat || []).indexOf(id) >= 0 ? 'meat' : 'veg'; }
+function kgText(kg) { return (Math.round(num(kg) * 1000) / 1000).toFixed(3); }
+function kgShort(kg) { return String(Math.round(num(kg) * 100) / 100); }
+function kgQty(it, kg) { return it.unit === 'g' ? Math.round(kg * 1000) : Math.round(kg * 1000) / 1000; }
+function listPerKg(it) { var c = unitCost(it); return it.unit === 'g' ? c * 1000 : c; }
+function weighedToday() {
+  return liveExpenses().filter(function (e) { return e.wkg != null && e.iso === isoNow(); }).sort(function (a, b) { return b.id - a.id; });
+}
+function stockImg(it) {
+  if (it.i) return it.i;
+  var src = (CFG.STOCK || []).filter(function (x) { return x.id === it.id; })[0];
+  return src && src.i ? src.i : '';
+}
+function weighThumb(it, cls) {
+  var img = stockImg(it);
+  return img ? '<img class="' + cls + '" src="/img/' + esc(img) + '.jpg" alt="" loading="lazy">'
+    : '<span class="' + cls + ' wgh-ini ' + weighCatOf(it.id) + '" aria-hidden="true">' + esc(capName(it.name).charAt(0)) + '</span>';
+}
+function renderWeigh() {
+  if (!$('tabStock')) return;
+  setSeg('wghCat', wgh.cat);
+  renderWeighItems(); renderWeighForm(); renderWeighList(); paintWeigh();
+  renderTillExpenses();
+}
+function renderWeighItems() {
+  var st = {}, inToday = {}, items = weighItems(wgh.cat);
+  stockState().forEach(function (b) { st[b.item.id] = b; });
+  weighedToday().forEach(function (e) { inToday[num(e.s)] = (inToday[num(e.s)] || 0) + num(e.wkg); });
+  $('wghItems').innerHTML = items.length ? items.map(function (it) {
+    var b = st[it.id];
+    return '<button type="button" class="wgh-item' + (wgh.sel === it.id ? ' on' : '') + '" data-act="wgh-pick" data-id="' + num(it.id) + '">' +
+      weighThumb(it, 'wgh-pic') + '<b>' + esc(capName(it.name)) + '</b>' +
+      '<small>' + (b && b.onHand != null ? esc(countText(it.id, b.onHand)) + ' on hand' : 'Not counted yet') + '</small>' +
+      (inToday[it.id] ? '<small class="wgh-in-today">+' + kgShort(inToday[it.id]) + ' kg today</small>' : '') + '</button>';
+  }).join('') : none('No items in this list yet.');
+}
+function renderWeighForm() {
+  var it = stockById(wgh.sel);
+  $('wghForm').classList.toggle('wgh-none', !it);
+  $('wghSel').innerHTML = it
+    ? weighThumb(it, 'wgh-sel-pic') + '<span class="wgh-sel-t"><small>Weighing</small><b>' + esc(capName(it.name)) + '</b></span>' +
+      '<button type="button" class="btn sm quiet" data-act="wgh-clear">Change</button>'
+    : '<span class="wgh-sel-t"><small>Step 1</small><b>Tap what arrived</b></span>';
+  weighNotes();
+}
+/* the weight comes only from the scale: nobody can type it */
+function paintWeigh() {
+  if (ui.tab !== 'stock' || !$('wghW') || $('tabStock').classList.contains('hidden')) return;
+  var s = weighScale(), live = s && s.live, cls, word, note, conn = '';
+  if (!s || !s.serial) {
+    cls = 'none'; word = 'No scale here';
+    note = 'Open the till in Chrome on the computer the stock scale is plugged into.';
+  } else if (live) {
+    cls = live.st ? 'ok' : 'move'; word = live.st ? 'Steady' : 'Settling';
+    note = live.st ? 'Reading on this till.' : 'Hold still for a moment.';
+    conn = '<button type="button" class="wgh-off" data-act="wgh-forget">Stop using this scale here</button>';
+  } else if (s.on) {
+    cls = 'wait'; word = 'Connected'; note = 'Waiting for the next reading…';
+  } else if (s.opening) {
+    cls = 'wait'; word = 'Opening'; note = 'Opening the scale…';
+  } else {
+    cls = 'none'; word = 'Not connected';
+    note = s.err || (s.gasOn ? 'This till reads the gas scale. Connect the stock scale too: pick its port when Chrome asks.'
+      : 'Connect the stock scale once. After that this till opens it by itself.');
+    conn = '<button type="button" class="btn primary" data-act="wgh-connect">Connect the stock scale</button>';
+  }
+  $('wghScale').className = 'wgh-scale ' + cls;
+  $('wghState').textContent = word;
+  $('wghW').textContent = live ? kgText(live.w) : '0.000';
+  $('wghNote').textContent = note;
+  if (wgh.conn !== conn) { wgh.conn = conn; $('wghConn').innerHTML = conn; }
+  $('wghKg').textContent = live ? kgText(live.w) : '0.000';
+  $('wghKg').parentNode.classList.toggle('move', !live || !live.st);
+  weighNotes();
+}
+function weighNotes() {
+  var it = stockById(wgh.sel), s = weighScale(), live = s && s.live;
+  var kg = live ? live.w : 0, a = parseFloat($('wghAmt').value);
+  $('wghKgNote').textContent = live ? (live.st ? 'From the scale.' : 'Settling, hold still.') : 'Waiting for the scale.';
+  var per = it ? listPerKg(it) : 0, note = '';
+  if (it && kg > 0 && a > 0) note = n0(a / kg) + ' a kg' + (per ? ' (list price ' + n0(per) + ')' : '') + '.';
+  else if (it && kg > 0 && per) note = 'At the list price (' + n0(per) + ' a kg) about ' + n0(kg * per) + '.';
+  else if (it && per) note = 'List price ' + n0(per) + ' a kg.';
+  $('wghAmtNote').textContent = note;
+}
+function addWeighed() {
+  var it = stockById(wgh.sel);
+  if (!it) { toast('Tap what arrived first'); return; }
+  var s = weighScale(), live = s && s.live, kg;
+  if (!live) { toast('No reading from the stock scale. Check it is connected.'); return; }
+  if (!live.st) { toast('Wait for the weight to settle'); return; }
+  kg = live.w;
+  if (!(kg > 0)) { toast('Put it on the scale first'); return; }
+  /* the same load still on the scale: it must come off (back to about zero) before the next one is taken */
+  if (wgh.last && num(s.emptyAt) < wgh.last.at && Math.abs(kg - wgh.last.kg) <= 0.01) {
+    toast('That weight was just added. Take it off the scale, then weigh the next one.', 4000); return;
+  }
+  var a = Math.round(parseFloat($('wghAmt').value));
+  if (!(a > 0)) { toast('Type what was paid for the ' + it.name.toLowerCase()); $('wghAmt').focus(); return; }
+  kg = Math.round(kg * 1000) / 1000;
+  var nm = capName(it.name);
+  var e = {
+    id: newId(), name: txt(nm + ', ' + kgText(kg) + ' kg', 80), amount: a, date: localeDay(), iso: isoNow(), time: timeNow(),
+    till: true, type: 'stock', u: nowMs(), items: [{ n: txt(nm, 40), a: a }],
+    s: it.id, q: kgQty(it, kg), wkg: kg, wsrc: 'scale', by: whoName()
+  };
+  function save(k) {
+    if (k) e.ok = k;
+    expenses.push(e);
+    commit('expenses', e.id);
+    wgh.last = { kg: kg, at: Date.now() };
+    wgh.sel = 0;
+    $('wghAmt').value = '';
+    refreshAll();
+    toast(kgText(kg) + ' kg of ' + it.name.toLowerCase() + ' added to stock');
+  }
+  if (needsOk('expense')) { approve('expense', e.id, a, 'Paid from the drawer: ' + e.name + ', ' + money(a), save); return; }
+  save();
+}
+function renderWeighList() {
+  var list = weighedToday(), h = '', paid = 0, meat = 0, veg = 0;
+  list.forEach(function (e) {
+    var it = stockById(num(e.s));
+    paid += num(e.amount);
+    if (it && weighCatOf(it.id) === 'meat') meat += num(e.wkg); else veg += num(e.wkg);
+    h += '<div class="row wgh-row">' + (it ? weighThumb(it, 'wgh-row-pic') : '') +
+      '<div class="row-main"><h3>' + esc(it ? capName(it.name) : e.name) + ' <span class="num">' + kgText(e.wkg) + ' kg</span>' +
+      '</h3>' +
+      '<p>' + esc(shortTime(e)) + ' by ' + esc(e.by || 'Owner') + (num(e.wkg) > 0 ? ' · ' + n0(num(e.amount) / num(e.wkg)) + ' a kg' : '') + '</p></div>' +
+      '<div class="row-side"><span class="row-amt">−' + n0(e.amount) + '</span></div></div>';
+  });
+  $('wghList').innerHTML = h || none('Nothing weighed in yet today.');
+  $('wghToday').innerHTML = list.length
+    ? (meat ? '<span><b class="num">' + kgShort(meat) + '</b> kg meat</span>' : '') + (veg ? '<span><b class="num">' + kgShort(veg) + '</b> kg vegetables</span>' : '') +
+      '<span><b class="num">' + n0(paid) + '</b> PKR paid</span>'
+    : '';
 }
 
 /* ====== OWNER DASHBOARD ====== */
@@ -5815,7 +5975,7 @@ function toggleDeal(id) {
 }
 
 function refreshAll() {
-  if (role === 'barista') { renderOrdersTab(); if (ui.tab === 'till') { renderTill(); renderSignoffs(); renderOuts(); } if (ui.tab === 'kitchen') renderKitchen(); if (ui.tab === 'credit' && creditUnlocked()) renderCredit(); }
+  if (role === 'barista') { renderOrdersTab(); if (ui.tab === 'till') { renderTill(); renderSignoffs(); renderOuts(); } if (ui.tab === 'kitchen') renderKitchen(); if (ui.tab === 'credit' && creditUnlocked()) renderCredit(); if (ui.tab === 'stock') renderWeigh(); }
   else if (role === 'owner') { renderOwner(); renderAccounts(); renderCredit(); renderDays(); renderStock(); renderPeople(); renderSignoffs(); renderOuts(); renderPass(); if (VENDORS_ON) renderShelf(); }
   if ($('vendorDelBtn')) $('vendorDelBtn').classList.toggle('hidden', !VENDORS_ON || !liveVendors().length);
 }
@@ -6412,6 +6572,16 @@ function onClick(ev) {
       }
       break;
     case 'confirm-del-exp': delExpense(id); break;
+    case 'wgh-pick':
+      wgh.sel = id; renderWeighItems(); renderWeighForm();
+      if (window.innerWidth <= 900) $('wghScale').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (window.matchMedia && !window.matchMedia('(pointer:coarse)').matches) $('wghAmt').focus();
+      break;
+    case 'wgh-clear': wgh.sel = 0; renderWeighItems(); renderWeighForm(); break;
+    case 'wgh-connect': if (window.FATMAN_GAS) window.FATMAN_GAS.connect(); else toast('The scale reader did not load. Refresh the page.'); break;
+    case 'wgh-forget':
+      if (window.FATMAN_GAS && window.FATMAN_GAS.forgetWeigh()) toast('This till stopped reading the stock scale');
+      break;
     case 'page': goPage(el.getAttribute('data-v')); break;
     case 'deal-edit': askDeal(el.getAttribute('data-v') || ''); break;
     case 'deal-save': saveDealForm(); break;
@@ -6498,6 +6668,9 @@ function init() {
   if ($('svcSeg')) { renderServiceSeg(); bindSeg('svcSeg', function (v) { setService(v); }); }
   bindSeg('paySeg', function (v) { ui.payment = v; renderCart(); });
   bindSeg('bExpType', function (v) { ui.bExpType = v; });
+  bindSeg('wghCat', function (v) { wgh.cat = v === 'veg' ? 'veg' : 'meat'; renderWeighItems(); });
+  $('wghAmt').addEventListener('input', weighNotes);
+  $('wghForm').addEventListener('submit', function (ev) { ev.preventDefault(); addWeighed(); });
   bindSeg('oExpType', function (v) { ui.oExpType = v; });
   $('crLock').addEventListener('submit', function (ev) { ev.preventDefault(); unlockCredit(); });
   $('acctForm').addEventListener('submit', function (ev) {
@@ -6567,7 +6740,8 @@ function init() {
 /* gas.js (the gas cylinders' scale, 11 Dec 2026) works through these */
 window.FATMAN_TILL = {
   $: $, api: api, token: token, esc: esc, toast: toast, openModal: openModal, closeModal: closeModal, showOTab: showOTab,
-  role: function () { return authRole(); }, otab: function () { return ui.otab; }
+  role: function () { return authRole(); }, otab: function () { return ui.otab; },
+  onWeigh: function () { paintWeigh(); }
 };
 init();
 })();

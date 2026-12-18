@@ -14,6 +14,9 @@ window.WHIPPED_CONFIG = {
              203: {kind: 'packs+loose', per: 24, packs: 'Sealed packs (24)', loose: 'Loose slices in the open pack'},
              201: {kind: 'packs', per: 2, packs: 'Packets (2 buns)'}},
   STOCK_REV: '2026-10-23',
+  /* ---- Stock in by weight (18 Dec 2026) ----
+     What the counter weighs on the stock scale when it arrives, by stock item id. Only items kept in g or kg. */
+  WEIGH: { meat: [202], veg: [209, 205, 241, 239, 206, 207, 217, 240] },
 
   /* ---- Which shop this till belongs to ----
      The database keeps each outlet's orders, PINs and devices apart. */
@@ -60,6 +63,10 @@ window.WHIPPED_CONFIG = {
 
   /* A kitchen slip prints with every new order: number, time, items large, no prices. */
   KITCHEN_SLIP: true,
+
+  /* A waiter's order (18 Dec 2026): the till rings its bell, but prints the customer's slip only when the counter
+     taps Print slip in Orders. The kitchen's slip still goes to the kitchen printer by itself. true: the till prints it at once. */
+  WAITER_SLIP_AUTO: false,
 
   /* A Kitchen tab for the tablet at the pass: open orders oldest first, Served stamps the time. */
   KITCHEN_DISPLAY: true,

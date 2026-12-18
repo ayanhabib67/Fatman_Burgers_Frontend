@@ -39,73 +39,102 @@ function $(id) { return T.$(id); }
 function readQ() { try { var q = JSON.parse(localStorage.getItem(Q_KEY) || '[]'); return Array.isArray(q) ? q : []; } catch { return []; } }
 function writeQ(q) { try { localStorage.setItem(Q_KEY, JSON.stringify(q.slice(-Q_MAX))); } catch {} }
 
-/* ---------- the scale ---------- */
+/* ---------- the scales (18 Dec 2026: more than one on a till) ----------
+   Every serial port this till may use is opened and listened to, and what a port sends says which scale it is:
+   Toledo frames (the ANYLOAD under the gas cylinders) are the gas scale; '=' frames with the digits in reverse
+   order are the stock scale, which the Stock page reads. Nothing is ever sent to a scale. */
+var P = [];          /* open ports: {port, reader, kind: '' | 'gas' | 'weigh', stop, buf} */
+var opening = 0;
+var W = { on: false, err: '', live: null, recent: [], step: 0, paintAt: 0, emptyAt: 0 };   /* the stock scale; emptyAt: when it last read about zero */
+function entryOf(port) { for (var i = 0; i < P.length; i++) if (P[i].port === port) return P[i]; return null; }
+function entryKind(k) { for (var i = 0; i < P.length; i++) if (P[i].kind === k) return P[i]; return null; }
+function flags() {
+  var ge = entryKind('gas');
+  g.on = !!ge; g.port = ge ? ge.port : null; g.reader = ge ? ge.reader : null; g.busy = opening > 0 && !g.on;
+  W.on = !!entryKind('weigh');
+}
 function connect() {
   if (!SERIAL) { T.toast('Open the till in Chrome on the computer the scale is plugged into', 4000); return; }
-  navigator.serial.requestPort().then(open, function (e) {
+  navigator.serial.requestPort().then(function (port) {
+    if (entryOf(port)) { T.toast('That scale is connected already'); return; }
+    open(port);
+  }, function (e) {
     if (e && e.name !== 'NotFoundError') T.toast('Could not open the scale: ' + e.message, 4000);
   });
 }
-/* a scale this till was allowed before opens by itself: at start, and when the cable goes back in */
+/* scales this till was allowed before open by themselves: at start, and when a cable goes back in */
 function auto() {
-  if (!SERIAL || g.on || g.busy) return;
-  navigator.serial.getPorts().then(function (ports) { if (ports.length && !g.on && !g.busy) open(ports[0]); }, function () {});
+  if (!SERIAL) return;
+  navigator.serial.getPorts().then(function (ports) {
+    ports.forEach(function (p) { if (!entryOf(p)) open(p); });
+  }, function () {});
 }
-/* the Connect / Stop buttons follow whether the scale is open */
+/* the Connect / Stop buttons follow whether a scale is open */
 function refreshViews() {
+  flags();
   if (T.role() === 'owner' && T.otab() === 'gas') renderTab();
   if ($('gasModalW')) openModal();
   paint();
+  if (T.onWeigh) T.onWeigh();
 }
 function open(port) {
-  g.busy = true; g.err = ''; refreshViews();
-  port.open(SERIAL_OPTS).then(null, function (e) {
-    if (e && e.name === 'InvalidStateError') return;   /* it is open already */
-    throw e;
+  var e = { port: port, reader: null, kind: '', stop: false, buf: [] };
+  P.push(e); opening++; g.err = ''; W.err = ''; refreshViews();
+  port.open(SERIAL_OPTS).then(null, function (err) {
+    if (err && err.name === 'InvalidStateError') return;   /* it is open already */
+    throw err;
   }).then(function () {
-    g.port = port; g.on = true; g.busy = false; refreshViews(); read(port);
-  }, function (e) {
-    g.busy = false;
-    g.err = /open|access|busy/i.test((e && e.message) || '') ? 'The scale is open in another window or program. Close that, then connect here.' : ((e && e.message) || 'Could not open the scale');
+    opening--; refreshViews(); read(e);
+  }, function (err) {
+    opening--;
+    if (P.indexOf(e) >= 0) P.splice(P.indexOf(e), 1);
+    g.err = W.err = /open|access|busy/i.test((err && err.message) || '') ? 'The scale is open in another window or program. Close that, then connect here.' : ((err && err.message) || 'Could not open the scale');
     refreshViews();
   });
 }
-function read(port) {
-  var buf = [], reader;
-  try { reader = port.readable.getReader(); } catch (e) { lost(e); return; }
-  g.reader = reader;
+function read(e) {
+  var reader;
+  try { reader = e.port.readable.getReader(); } catch (err) { lost(e, err); return; }
+  e.reader = reader; flags();
   (function pump() {
     reader.read().then(function (r) {
-      if (r.done) { lost(); return; }
-      var v = r.value || [], i, f;
+      if (r.done) { lost(e); return; }
+      var v = r.value || [], buf = e.buf, i, f;
       for (i = 0; i < v.length; i++) buf.push(v[i]);
       if (buf.length > 4096) buf.splice(0, buf.length - 2048);
-      while ((i = lineEnd(buf)) >= 0) {
-        f = buf.splice(0, i + 1); f.pop();
-        if (f.length) { f = decode(f); if (f) sample(f); }
+      if (e.kind !== 'gas') eqFrames(e);
+      if (e.kind !== 'weigh') {
+        while ((i = lineEnd(buf)) >= 0) {
+          f = buf.splice(0, i + 1); f.pop();
+          if (f.length) {
+            f = decode(f);
+            if (f) { if (e.kind !== 'gas') { e.kind = 'gas'; refreshViews(); } sample(f); }
+          }
+        }
       }
       pump();
-    }, lost);
+    }, function (err) { lost(e, err); });
   })();
 }
-function lost(e) {
-  var port = g.port, stop = g.stop;
-  if (g.reader) { try { g.reader.releaseLock(); } catch {} }
-  g.reader = null; g.port = null; g.on = false; g.stop = false;
-  if (e && !stop) g.err = (e && e.message) || String(e);
-  finishMinute();
-  if (port) {
-    port.close().then(null, function () {}).then(function () { if (stop && port.forget) return port.forget(); }).then(null, function () {});
-  }
+function lost(e, err) {
+  if (P.indexOf(e) >= 0) P.splice(P.indexOf(e), 1);
+  if (e.reader) { try { e.reader.releaseLock(); } catch {} }
+  var msg = err && !e.stop ? ((err && err.message) || String(err)) : '';
+  if (e.kind === 'gas') { finishMinute(); if (msg) g.err = msg; }
+  if (e.kind === 'weigh') { W.live = null; W.recent = []; if (msg) W.err = msg; }
+  e.port.close().then(null, function () {}).then(function () { if (e.stop && e.port.forget) return e.port.forget(); }).then(null, function () {});
   refreshViews();
-  if (!stop) setTimeout(auto, 4000);
+  if (!e.stop) setTimeout(auto, 4000);
 }
-/* stop reading here, and forget the scale on this till, so it does not open by itself again */
-function forget() {
-  if (!g.reader) return;
-  g.stop = true;
-  g.reader.cancel().then(null, function () {});
+/* stop reading one scale here, and forget it on this till, so it does not open by itself again */
+function stopKind(k) {
+  var e = entryKind(k);
+  if (!e || !e.reader) return false;
+  e.stop = true;
+  e.reader.cancel().then(null, function () {});
+  return true;
 }
+function forget() { stopKind('gas'); }
 function lineEnd(buf) { for (var i = 0; i < buf.length; i++) if (buf[i] === 13 || buf[i] === 10) return i; return -1; }
 
 function decode(f) {
@@ -129,6 +158,45 @@ function decode(f) {
   if (u === 'g') v /= 1000;
   if (u === 'lb') v *= LB;
   return { w: r3(v), st: !/\bUS\b|unstable|motion/i.test(t) };
+}
+
+/* ---------- the stock scale ----------
+   It sends about ten frames a second with no line end: '=' then 8 characters, the weight's digits in reverse
+   order, so '=532.0000' is 0000.235, which is 0.235 kg. A frame counts once the next '=' has arrived. */
+function decodeEq(s) {
+  var t = String(s).split('').reverse().join(''), neg = t.indexOf('-') >= 0;
+  t = t.replace('-', '');
+  if (!/^\d*\.\d+$/.test(t) && !/^\d+\.\d*$/.test(t)) return null;
+  var v = Number(t);
+  return isFinite(v) ? r3(neg ? -v : v) : null;
+}
+function eqFrames(e) {
+  var buf = e.buf, s = '', i, m, w, last = -1, re = /=([0-9.-]{8})(?==)/g;
+  for (i = 0; i < buf.length; i++) s += buf[i] >= 32 && buf[i] < 127 ? String.fromCharCode(buf[i]) : '\u0000';
+  while ((m = re.exec(s))) {
+    last = m.index + 9;
+    w = decodeEq(m[1]);
+    if (w == null) continue;
+    if (e.kind !== 'weigh') { e.kind = 'weigh'; refreshViews(); }
+    weighSample(w);
+  }
+  if (last > 0) buf.splice(0, last);
+}
+/* steady = the last 1.5 s stay within one step of the scale (it flickers between two neighbours) */
+function weighSample(w) {
+  var now = Date.now(), R = W.recent, prev = R.length ? R[R.length - 1].w : null;
+  if (prev != null && w !== prev) { var d = r3(Math.abs(w - prev)); if (d > 0 && (!W.step || d < W.step)) W.step = d; }
+  R.push({ w: w, at: now });
+  while (R.length && now - R[0].at > 1500) R.shift();
+  var ws = R.map(function (x) { return x.w; }).sort(function (a, b) { return a - b; });
+  var st = R.length >= 5 && ws[ws.length - 1] - ws[0] <= Math.max(0.0055, (W.step || 0) * 1.1);
+  W.live = { w: st ? ws[(ws.length - 1) >> 1] : w, st: st, at: now };
+  if (Math.abs(w) < 0.02) W.emptyAt = now;
+  if (now - W.paintAt > 150) { W.paintAt = now; if (T.onWeigh) T.onWeigh(); }
+}
+function weighState() {
+  var fresh = W.live && Date.now() - W.live.at < 3000;
+  return { serial: SERIAL, on: W.on, opening: opening > 0, ports: P.length, gasOn: g.on, err: W.err, live: fresh ? W.live : null, emptyAt: W.emptyAt };
 }
 
 function sample(s) {
@@ -422,7 +490,11 @@ if (SERIAL) {
   navigator.serial.addEventListener('connect', function () { setTimeout(auto, 800); });
 }
 window.addEventListener('beforeunload', finishMinute);
-window.FATMAN_GAS = { tab: tab, connect: connect, forget: forget, _decode: decode, _sample: sample };
+window.FATMAN_GAS = {
+  tab: tab, connect: connect, forget: forget,
+  weigh: weighState, forgetWeigh: function () { return stopKind('weigh'); },
+  _decode: decode, _decodeEq: decodeEq, _open: open, _sample: sample
+};
 auto();
 setInterval(tick, 5000);
 setTimeout(tick, 1500);
