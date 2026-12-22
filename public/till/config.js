@@ -39,12 +39,14 @@ window.WHIPPED_CONFIG = {
   DELIVERY_PKG: 15,
 
   HANDLE: '@thefatmanburgers',
+  /* Where the QR code at the end of the receipt takes the customer: our own review page, on this same site. The order's id
+     goes with it, so the page knows what was eaten. A full https link to another page works too. Empty: no code is printed. */
+  FEEDBACK_URL: '/review/',
 
   /* ---- Words and names on screen and on paper ---- */
   BRAND: {
     name: 'FatMan', wordmark: 'FATMAN', app: 'FatMan POS',
     tagline: 'SMASHED FRESH. DHA PHASE 6.',
-    sign: 'see you at the pass',
     thing: 'item', things: 'items', start: 'tap an item to start',
     statement: 'FatMan Burger', salePrefix: 'FatMan Sale', filePrefix: 'fatman', staff: 'Counter'
   },
@@ -63,6 +65,11 @@ window.WHIPPED_CONFIG = {
 
   /* A kitchen slip prints with every new order: number, time, items large, no prices. */
   KITCHEN_SLIP: true,
+
+  /* Expenses and the drawer (22 Dec 2026). false: an expense is only recorded; the cash that should be in the drawer does
+     not go down. Cash really taken from the drawer goes in at Close the day, Cash taken out. true: every expense logged at
+     the counter comes off the drawer, as before. Each expense keeps the rule it was saved under, so past days do not change. */
+  EXPENSES_FROM_TILL: false,
 
   /* A waiter's order (18 Dec 2026): the till rings its bell, but prints the customer's slip only when the counter
      taps Print slip in Orders. The kitchen's slip still goes to the kitchen printer by itself. true: the till prints it at once. */
@@ -91,6 +98,8 @@ window.WHIPPED_CONFIG = {
   PAY_LATER_SIMPLE: true,
   /* A table number on every dine-in order: it is how the table cameras are matched to the order. */
   TABLE_NO: true,
+  /* A table with an unpaid dine-in order cannot be given to another dine-in order until that one is paid or voided (22 Dec 2026). */
+  TABLE_LOCK: true,
   /* At day close the card machine's batch total and the bank transfers received are typed in and set against what the till rang. */
   CARD_AT_CLOSE: true,
   NOTE_CHIPS: ['No onions', 'No pickles', 'No jalapeños', 'No tomato', 'No sauce', 'Extra cheese', 'Extra sauce', 'Well done', 'Spicy', 'Cut in half', 'Pack separately'],

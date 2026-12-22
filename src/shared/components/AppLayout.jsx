@@ -4,8 +4,6 @@ import { TILL_URL, mainNavFor, moreNavFor } from '@/modules/registry';
 import { useHrAuth } from '@/shared/hr/HrAuthContext';
 import { Avatar } from '@/shared/components/ui';
 
-const ROLE_LABEL = { admin: 'HR admin', employee: 'Staff', pos: 'Till' };
-
 function MoreMenu({ items, pathname }) {
   const btn = useRef(null);
   const [pos, setPos] = useState(null);
@@ -74,9 +72,9 @@ function MoreMenu({ items, pathname }) {
 }
 
 export default function AppLayout() {
-  const { user, logout } = useHrAuth();
+  const { user, can, logout } = useHrAuth();
   const { pathname } = useLocation();
-  const role = user?.hrRole || 'employee';
+  const more = moreNavFor(user, can);
   const navRef = useRef(null);
 
   // On phones the tabs scroll sideways: keep the open one in view.
@@ -97,7 +95,7 @@ export default function AppLayout() {
           </Link>
 
           <nav className="hr-nav" aria-label="HR sections" ref={navRef}>
-            {mainNavFor(role).map((item) => (
+            {mainNavFor(user, can).map((item) => (
               <NavLink
                 key={item.key}
                 to={item.path}
@@ -107,7 +105,7 @@ export default function AppLayout() {
                 {item.label}
               </NavLink>
             ))}
-            <MoreMenu items={moreNavFor(role)} pathname={pathname} />
+            {more.length ? <MoreMenu items={more} pathname={pathname} /> : null}
           </nav>
 
           <div className="hr-me">
@@ -115,7 +113,7 @@ export default function AppLayout() {
               <Avatar name={user?.displayName} src={user?.photoUrl} size={36} />
               <div>
                 <b>{user?.displayName || 'Signed in'}</b>
-                <span>{ROLE_LABEL[role] || role}</span>
+                <span>{user?.accessRole || 'Staff'}</span>
               </div>
             </div>
             <button

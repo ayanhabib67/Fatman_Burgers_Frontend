@@ -26,6 +26,9 @@ export default defineConfig({
           if (pathOnly === '/till' || pathOnly === '/till/') {
             req.url = '/till/index.html' + qs;
           }
+          if (pathOnly === '/review' || pathOnly === '/review/') {
+            req.url = '/review/index.html' + qs;
+          }
           next();
         });
       },
@@ -42,6 +45,9 @@ export default defineConfig({
           }
           if (pathOnly === '/till' || pathOnly === '/till/') {
             req.url = '/till/index.html' + qs;
+          }
+          if (pathOnly === '/review' || pathOnly === '/review/') {
+            req.url = '/review/index.html' + qs;
           }
           next();
         });

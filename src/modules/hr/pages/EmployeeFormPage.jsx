@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { hrClient } from '@/shared/api/hrClient';
+import { useHrAuth } from '@/shared/hr/HrAuthContext';
 import { toast } from '@/shared/components/Toast';
 import { initials } from '@/shared/components/ui';
 import { offWeekdays } from '@/modules/hr/lib/attendance';
@@ -21,9 +22,6 @@ const blank = {
   cnic: '',
   joiningDate: '',
   dateOfBirth: '',
-  workEmail: '',
-  portalPassword: '',
-  hrRole: 'employee',
   leaveEntitlement: '',
   leaveRemaining: '',
   status: 'active',
@@ -61,6 +59,7 @@ function readImageAsDataUrl(file, maxSize = 480) {
 }
 
 export default function EmployeeFormPage() {
+  const { user, can } = useHrAuth();
   const { id } = useParams();
   const isNew = !id || id === 'new';
   const navigate = useNavigate();
@@ -109,8 +108,6 @@ export default function EmployeeFormPage() {
           cnic: e.cnic || '',
           joiningDate: e.joiningDate || '',
           dateOfBirth: e.dateOfBirth || '',
-          workEmail: e.workEmail || '',
-          hrRole: e.hrRole || 'employee',
           leaveEntitlement: e.leaveEntitlement ?? '',
           leaveRemaining: e.leaveRemaining ?? '',
           status: e.status || 'active',
@@ -187,12 +184,9 @@ export default function EmployeeFormPage() {
       cnic: form.cnic.trim(),
       joiningDate: form.joiningDate || null,
       dateOfBirth: form.dateOfBirth || null,
-      workEmail: form.workEmail.trim(),
-      hrRole: form.hrRole,
       leaveEntitlement: num(form.leaveEntitlement),
       leaveRemaining: num(form.leaveRemaining),
     };
-    if (form.portalPassword) payload.portalPassword = form.portalPassword;
 
     setBusy(true);
     try {
@@ -343,7 +337,7 @@ export default function EmployeeFormPage() {
             onClick={() => setMore((v) => !v)}
           >
             <div className="text-left">
-              More details <span className="ml-2">job, phone, joining date, portal sign-in, leave</span>
+              More details <span className="ml-2">job, phone, joining date, leave</span>
             </div>
             <b aria-hidden>＋</b>
           </button>
@@ -430,51 +424,16 @@ export default function EmployeeFormPage() {
                 />
               </Field>
 
-              <div className="wide mt-2 border-t border-[var(--line)] pt-5">
-                <p className="section-h">HR portal sign-in (only if this person needs it)</p>
-              </div>
-              <Field label="Email">
-                <input
-                  type="email"
-                  className="field-input"
-                  value={form.workEmail}
-                  onChange={(e) => set('workEmail', e.target.value)}
-                  autoComplete="off"
-                  placeholder="name@fatman.local"
-                />
-              </Field>
-              <Field label={isNew ? 'Password' : 'New password'} hint={isNew ? '' : 'Leave empty to keep the old one.'}>
-                <input
-                  type="password"
-                  className="field-input"
-                  value={form.portalPassword}
-                  onChange={(e) => set('portalPassword', e.target.value)}
-                  autoComplete="new-password"
-                />
-              </Field>
-              <Field label="Access">
-                <div className="chips">
-                  {[
-                    ['employee', 'Staff'],
-                    ['admin', 'HR admin'],
-                  ].map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      className={form.hrRole === key ? 'on' : ''}
-                      onClick={() => set('hrRole', key)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                  {form.hrRole === 'pos' ? (
-                    <button type="button" className="on">
-                      Till only
-                    </button>
-                  ) : null}
-                </div>
-              </Field>
-              {!isNew ? (
+              {user?.isSuper ? (
+                <p className="wide mt-2 border-t border-[var(--line)] pt-5 text-[15px] text-[var(--mocha)]">
+                  Email, password and what this person may open are on{' '}
+                  <Link to="/hr/permissions" className="font-bold text-[var(--ink)] underline underline-offset-4">
+                    Department permissions
+                  </Link>
+                  .
+                </p>
+              ) : null}
+              {!isNew && can('hr.staff.status') ? (
                 <Field label="Working here">
                   <button
                     type="button"

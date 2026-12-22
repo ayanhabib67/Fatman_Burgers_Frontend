@@ -23,8 +23,10 @@ function correctionPill(status) {
 }
 
 export default function CorrectionsPage() {
-  const { user } = useHrAuth();
-  const isHr = user?.hrRole === 'admin';
+  const { can } = useHrAuth();
+  const forOthers = can('hr.corrections.add');
+  const canDecide = can('hr.corrections.decide');
+  const canAsk = forOthers || can('hr.mine');
   const [items, setItems] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [status, setStatus] = useState('pending');
@@ -44,7 +46,7 @@ export default function CorrectionsPage() {
     const qs = status ? `?status=${status}` : '';
     const res = await hrClient.get(`/corrections${qs}`);
     setItems(res.data || []);
-    if (isHr) {
+    if (forOthers) {
       const e = await hrClient.get('/employees?status=active&limit=100');
       setEmployees(e.data.items || []);
     }
@@ -102,10 +104,10 @@ export default function CorrectionsPage() {
         </select>
       </PageHead>
 
-      <div className="grid gap-4 xl:grid-cols-[360px_1fr]">
-        <form onSubmit={submit} className="form-panel space-y-3 h-fit">
+      <div className={`grid gap-4${canAsk ? ' xl:grid-cols-[360px_1fr]' : ''}`}>
+        {canAsk ? <form onSubmit={submit} className="form-panel space-y-3 h-fit">
           <h4>New correction</h4>
-          {isHr && (
+          {forOthers && (
             <label className="block text-sm">
               <span className="field-label">Employee</span>
               <select
@@ -192,10 +194,10 @@ export default function CorrectionsPage() {
           <button type="submit" className="btn-teal w-full">
             Submit
           </button>
-        </form>
+        </form> : null}
 
         <div className="space-y-3">
-          {isHr && (
+          {canDecide && (
             <div className="toolbar">
               <input
                 value={note}
@@ -232,7 +234,7 @@ export default function CorrectionsPage() {
                       <span className={`pill ${correctionPill(row.status)}`}>{row.status}</span>
                     </td>
                     <td>
-                      {isHr && row.status === 'pending' && (
+                      {canDecide && row.status === 'pending' && (
                         <div className="flex flex-wrap gap-1">
                           <button
                             type="button"

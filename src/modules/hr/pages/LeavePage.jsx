@@ -14,7 +14,7 @@ function statusPill(status) {
 }
 
 export default function LeavePage() {
-  const { user } = useHrAuth();
+  const { can } = useHrAuth();
   const [tab, setTab] = useState('requests');
   const [types, setTypes] = useState([]);
   const [leaves, setLeaves] = useState([]);
@@ -38,8 +38,11 @@ export default function LeavePage() {
   });
   const [comment, setComment] = useState('');
 
-  const isAdmin = user?.hrRole === 'admin';
-  const canDecide = isAdmin;
+  const seesAll = can('hr.leave');
+  const forOthers = can('hr.leave.apply');
+  const canDecide = can('hr.leave.decide');
+  const canApply = forOthers || can('hr.mine');
+  const canHolidays = can('hr.leave.holidays');
 
   const load = async () => {
     const qs = queue ? `?queue=${queue}` : '';
@@ -53,7 +56,7 @@ export default function LeavePage() {
     setLeaves(l.data || []);
     setBalances(b.data || []);
     setHolidays(h.data || []);
-    if (isAdmin) {
+    if (forOthers) {
       const e = await hrClient.get('/employees?status=active&limit=100');
       setEmployees(e.data.items || []);
     }
@@ -149,10 +152,10 @@ export default function LeavePage() {
       </PageHead>
 
       {tab === 'requests' && (
-        <div className="grid gap-4 xl:grid-cols-[360px_1fr]">
-          <form onSubmit={submit} className="form-panel space-y-3 h-fit">
+        <div className={`grid gap-4${canApply ? ' xl:grid-cols-[360px_1fr]' : ''}`}>
+          {canApply ? <form onSubmit={submit} className="form-panel space-y-3 h-fit">
             <h4>Apply for leave</h4>
-            {isAdmin && (
+            {forOthers && (
               <label className="block text-sm">
                 <span className="field-label">Employee</span>
                 <select
@@ -237,11 +240,11 @@ export default function LeavePage() {
             <button type="submit" className="btn-teal w-full">
               Submit
             </button>
-          </form>
+          </form> : null}
 
           <div className="space-y-3">
             <div className="toolbar">
-              {isAdmin ? (
+              {seesAll ? (
                 <select className="sel" value={queue} onChange={(e) => setQueue(e.target.value)}>
                   <option value="">All</option>
                   <option value="pending">Pending</option>
@@ -285,7 +288,7 @@ export default function LeavePage() {
                       </td>
                       <td>
                         <div className="flex flex-wrap gap-1">
-                          {isAdmin &&
+                          {canDecide &&
                             ['pending_hod', 'pending_hr'].includes(row.status) && (
                               <>
                                 <button
@@ -333,12 +336,12 @@ export default function LeavePage() {
                 <th>Department</th>
                 <th>Entitlement</th>
                 <th>Remaining</th>
-                {isAdmin && <th>Save</th>}
+                {can('hr.leave.balance') && <th>Save</th>}
               </tr>
             </thead>
             <tbody>
               {balances.map((row) => (
-                <BalanceRow key={row._id} row={row} canEdit={isAdmin} onSave={saveBalance} />
+                <BalanceRow key={row._id} row={row} canEdit={can('hr.leave.balance')} onSave={saveBalance} />
               ))}
             </tbody>
           </table>
@@ -347,7 +350,7 @@ export default function LeavePage() {
 
       {tab === 'holidays' && (
         <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-          {isAdmin && (
+          {canHolidays && (
             <form onSubmit={saveHoliday} className="form-panel space-y-3 h-fit">
               <h4>Add holiday</h4>
               <input
@@ -384,7 +387,7 @@ export default function LeavePage() {
                   <th>Date</th>
                   <th>Name</th>
                   <th>Portion</th>
-                  {isAdmin && <th />}
+                  {canHolidays && <th />}
                 </tr>
               </thead>
               <tbody>
@@ -395,7 +398,7 @@ export default function LeavePage() {
                     <td>
                       <span className="pill p-grey">{h.portion}</span>
                     </td>
-                    {isAdmin && (
+                    {canHolidays && (
                       <td>
                         <button
                           type="button"

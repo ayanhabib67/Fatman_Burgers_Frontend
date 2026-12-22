@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { hrClient } from '@/shared/api/hrClient';
+import { useHrAuth } from '@/shared/hr/HrAuthContext';
 import { toast } from '@/shared/components/Toast';
 import PageHead from '@/shared/components/PageHead';
 
@@ -14,6 +15,7 @@ function deviceStatusPill(d) {
 }
 
 export default function DevicesPage() {
+  const { can } = useHrAuth();
   const [devices, setDevices] = useState([]);
   const [unmappedCount, setUnmappedCount] = useState(0);
   const [adms, setAdms] = useState(null);
@@ -62,9 +64,11 @@ export default function DevicesPage() {
         title="Gate & Devices"
         description="uFace800 Plus · ADMS push. Punches Punch logs page pe dikhte hain."
       >
-        <Link to="/hr/logs" className="btn-teal">
-          Open punch logs
-        </Link>
+        {can('hr.logs') ? (
+          <Link to="/hr/logs" className="btn-teal">
+            Open punch logs
+          </Link>
+        ) : null}
       </PageHead>
 
       {ds ? (
@@ -133,7 +137,7 @@ export default function DevicesPage() {
                     </span>
                   </td>
                   <td>
-                    <button
+                    {can('hr.devices.sync') ? <button
                       type="button"
                       disabled={busyId === `resync-${d._id}`}
                       onClick={() => admsResync(d._id)}
@@ -141,7 +145,7 @@ export default function DevicesPage() {
                       style={{ padding: '4px 10px', fontSize: 12 }}
                     >
                       {busyId === `resync-${d._id}` ? '…' : 'Resync logs'}
-                    </button>
+                    </button> : null}
                   </td>
                 </tr>
               ))

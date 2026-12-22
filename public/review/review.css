@@ -1,0 +1,105 @@
+/* The page behind the receipt's QR code: the customer rates the visit by building a burger on FatMan's tray.
+   Same colours, faces and thick ink outlines as the till and the mascot. Made for a phone held in one hand. */
+@font-face{font-family:'Anton';src:url('/fonts/anton.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Bricolage';src:url('/fonts/bricolage-grotesque.woff2') format('woff2');font-weight:400 800;font-display:swap}
+:root{
+  --mustard:#F0B82F; --ink:#161616; --ketchup:#D62E38; --wall:#F8F6F2; --soft:#FFE9B5; --muted:#6B6250;
+  --display:'Anton','Impact','Arial Narrow Bold',sans-serif;
+  --body:'Bricolage',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;background:var(--wall)}
+body{position:relative;isolation:isolate;overflow-x:hidden;font-family:var(--body);font-size:17px;line-height:1.4;color:var(--ink);min-height:100vh;min-height:100dvh;-webkit-tap-highlight-color:transparent}
+main{max-width:480px;margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+/* a plain light wall with little FatMan faces and his name, very faint: his shirt, the tray and the burger are the yellow here */
+.stage{padding:max(16px,env(safe-area-inset-top)) 20px 26px;display:flex;flex-direction:column;align-items:center}
+body::before{content:'';position:absolute;z-index:-1;inset:0;background:url('/review/pattern.svg') 50% 0/140px;opacity:.06}
+header{width:100%;display:flex;justify-content:space-between;align-items:center;min-height:34px}
+.wordmark{font-family:var(--display);font-size:26px;letter-spacing:.06em;line-height:1}
+.tag{background:var(--ink);color:#fff;font-weight:700;font-size:14px;border-radius:99px;padding:6px 13px}
+h1{font-family:var(--display);font-weight:400;font-size:min(11.4vw,54px);line-height:1.05;text-align:center;text-transform:uppercase;margin:14px 0 12px;white-space:nowrap}
+.bubble{position:relative;background:#fff;border:3px solid var(--ink);border-radius:20px;padding:11px 18px;font-weight:700;text-align:center;width:100%;max-width:340px;min-height:76px;display:grid;place-items:center;text-wrap:balance}
+.bubble::after{content:'';position:absolute;left:50%;bottom:-13px;width:20px;height:20px;background:#fff;border:solid var(--ink);border-width:0 3px 3px 0;transform:translateX(-50%) rotate(45deg) skew(8deg,8deg)}
+.bubble.pop{animation:pop .32s cubic-bezier(.3,1.5,.6,1)}
+@keyframes pop{from{transform:scale(.93)}}
+
+/* FatMan and his tray */
+.scene{width:min(100%,350px);display:block;margin-top:16px;overflow:visible}
+.scene use,.scene .layer{stroke:var(--ink);stroke-width:5;stroke-linejoin:round}
+.layer{opacity:0;transition:transform .5s cubic-bezier(.3,1.45,.5,1),opacity .16s}
+.layer.in{opacity:1}
+#burger{transform-origin:246px 344px}
+#burger.smash{animation:smash .7s cubic-bezier(.3,1.4,.5,1)}
+@keyframes smash{0%{transform:none}28%{transform:scale(1.14,.66)}55%{transform:scale(.95,1.08)}100%{transform:none}}
+.shine{fill:none;stroke:#7A4A33;stroke-width:4;stroke-linecap:round}
+.glint{fill:none;stroke:#FFE9A8;stroke-width:6;stroke-linecap:round}
+.brows,.mouths path,.sweat{opacity:0;transition:opacity .2s}
+.brows path{fill:none;stroke:var(--ink);stroke-width:11;stroke-linecap:round}
+.mouths .cover{fill:#191919}
+.mouths path:not(.cover){fill:none;stroke:#FEBD88;stroke-width:7;stroke-linecap:round}
+.sweat{fill:#BFE6F7;stroke:var(--ink);stroke-width:4;stroke-linejoin:round}
+.stars path{fill:#fff;stroke:var(--ink);stroke-width:5;stroke-linejoin:round;transform-box:fill-box;transform-origin:center;transform:scale(0);transition:transform .45s cubic-bezier(.3,1.7,.5,1)}
+[data-n="5"] .stars path{transform:none;transition-delay:.45s}
+[data-n="5"] .stars path+path{transition-delay:.58s}
+[data-n="1"] .brows,[data-n="2"] .brows,[data-n="1"] .cover,[data-n="2"] .cover,[data-n="3"] .cover,
+[data-n="1"] .m1,[data-n="2"] .m2,[data-n="3"] .m3,[data-n="1"] .sweat{opacity:1}
+
+/* the five bites */
+.bites{border:0;width:100%;margin-top:8px;min-width:0}
+.bites legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.bites-row{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.bites label{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;touch-action:manipulation}
+.bites input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;margin:0}
+.pic{width:100%;max-width:70px;aspect-ratio:1;border-radius:50%;border:3px solid var(--ink);background:var(--soft);display:grid;place-items:center;transition:transform .2s cubic-bezier(.3,1.6,.5,1),background .15s}
+.pic svg{width:72%;overflow:visible;stroke:var(--ink);stroke-width:7;stroke-linejoin:round}
+.bites b{font-size:15px;font-weight:700}
+.bites label.on .pic{background:#fff}
+.bites label.now .pic{transform:translateY(-5px) scale(1.06);background:#fff;box-shadow:0 5px 0 var(--ink)}
+.bites input:focus-visible+.pic{outline:3px solid var(--ketchup);outline-offset:3px}
+[data-n="0"] .bites .pic{animation:nudge 2.6s ease-in-out infinite}
+[data-n="0"] .bites label:nth-child(2) .pic{animation-delay:.1s}
+[data-n="0"] .bites label:nth-child(3) .pic{animation-delay:.2s}
+[data-n="0"] .bites label:nth-child(4) .pic{animation-delay:.3s}
+[data-n="0"] .bites label:nth-child(5) .pic{animation-delay:.4s}
+@keyframes nudge{0%,22%,100%{transform:none}10%{transform:translateY(-7px)}}
+
+/* the paper sheet, with ketchup dripping onto it */
+.sheet,.done{flex:1;background:#fff}
+.sheet{position:relative;padding:62px 20px 0;animation:rise .4s cubic-bezier(.2,.9,.3,1)}
+@keyframes rise{from{transform:translateY(40px);opacity:0}}
+.drip{position:absolute;left:0;top:-1px;width:100%;height:46px;fill:var(--ketchup)}
+h2{font-family:var(--display);font-weight:400;font-size:27px;line-height:1.1;margin-bottom:14px}
+.chips{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:24px}
+.chips button{font:600 16px/1.2 var(--body);color:var(--ink);background:#fff;border:2.5px solid var(--ink);border-radius:99px;padding:11px 16px;min-height:46px;cursor:pointer;touch-action:manipulation}
+.chips button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.field{display:block;font-weight:700;margin-bottom:7px}
+.field i{font-style:normal;font-weight:500;color:var(--muted);font-size:15px}
+textarea,input[type=text],input[type=tel]{width:100%;font:500 17px/1.4 var(--body);color:var(--ink);background:#fff;border:2.5px solid var(--ink);border-radius:14px;padding:12px 14px;min-height:50px;-webkit-appearance:none;appearance:none}
+textarea{display:block;resize:vertical;margin-bottom:18px}
+textarea:focus,input:focus,.chips button:focus-visible,.send:focus-visible{outline:3px solid var(--mustard);outline-offset:2px}
+.two{display:grid;gap:18px}
+.err{background:#FCE3E1;border-radius:12px;padding:12px 14px;font-weight:600;margin-top:18px}
+.send{display:block;width:100%;margin-top:24px;font:400 25px/1 var(--display);letter-spacing:.03em;text-transform:uppercase;color:#fff;background:var(--ketchup);border:3px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);padding:19px;cursor:pointer;touch-action:manipulation;transition:transform .08s,box-shadow .08s}
+.send:active{transform:translateY(5px);box-shadow:0 1px 0 var(--ink)}
+.send:disabled{opacity:.65}
+.small{text-align:center;color:var(--muted);font-size:15px;margin-top:18px;padding-bottom:26px}
+/* the burger wrap's red check closes the page */
+main::after{content:'';display:block;height:calc(36px + env(safe-area-inset-bottom));margin-top:auto;border-top:3px solid var(--ink);
+  background:repeating-linear-gradient(90deg,rgba(214,46,56,.55) 0 18px,transparent 18px 36px),repeating-linear-gradient(0deg,rgba(214,46,56,.55) 0 18px,transparent 18px 36px),#fff}
+
+/* sent */
+.done{background:none;text-align:center;padding:0 24px 34px;font-weight:600;font-size:18px;text-wrap:balance}
+.done .handle{font-family:var(--display);font-weight:400;font-size:22px;letter-spacing:.03em;margin-top:20px}
+.sent .stage{padding-bottom:12px}
+.party{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.party i{position:absolute;top:-60px;border:2.5px solid var(--ink);animation:fall linear forwards}
+.party .fry{width:11px;height:46px;border-radius:3px;background:#FFDF3D}
+.party .pickle{width:28px;height:28px;border-radius:50%;background:radial-gradient(#C9E88A 30%,#7DB83A 34%)}
+.party .tom{width:30px;height:30px;border-radius:50%;background:radial-gradient(#FF7A6B 26%,#E8242B 30%)}
+@keyframes fall{to{transform:translate(var(--dx),calc(100vh + 120px)) rotate(var(--r))}}
+.nojs{position:fixed;inset:auto 0 0;background:#fff;padding:20px;text-align:center;font-weight:700}
+/* the rating has to be on the first screen, also with the browser's own bars showing */
+@media (max-height:720px){.scene{width:min(100%,290px)}h1{margin:8px 0 10px}}
+@media (max-height:600px){.scene{width:min(100%,220px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}.party{display:none}}

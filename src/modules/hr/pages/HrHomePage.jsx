@@ -32,20 +32,23 @@ function greeting() {
 const CHIP_ORDER = { Inside: 0, 'On leave': 1, Out: 2, 'Off day': 3 };
 
 function Tile({ to, tone, value, label, suffix, i }) {
+  const Box = to ? Link : 'div';
   return (
-    <Link to={to} className={`tile rise tone-${tone}`} style={{ '--i': i }}>
+    <Box to={to || undefined} className={`tile rise tone-${tone}`} style={{ '--i': i }}>
       <span className="tile-n">
         <CountUp value={value} />
         {suffix ? <small>{suffix}</small> : null}
       </span>
       <span className="tile-l">{label}</span>
-    </Link>
+    </Box>
   );
 }
 
 export default function HrHomePage() {
-  const { user } = useHrAuth();
-  const isAdmin = user?.hrRole === 'admin';
+  const { user, can } = useHrAuth();
+  const isAdmin = can('hr.home'); // everyone's day; without it, only their own
+  const Person = can('hr.attendance') ? Link : 'div';
+  const Leave = can('hr.leave') ? Link : 'div';
   const [dash, setDash] = useState(null);
   const [presence, setPresence] = useState(null);
   const [lateToday, setLateToday] = useState(0);
@@ -112,12 +115,16 @@ export default function HrHomePage() {
         <div className="mt-6 flex flex-wrap gap-2.5">
           {isAdmin ? (
             <>
-              <Link to="/hr/directory/new" className="btn-on-banner">
-                + Add staff
-              </Link>
-              <Link to="/hr/attendance" className="btn-on-banner gold">
-                Today’s attendance
-              </Link>
+              {can('hr.staff.add') ? (
+                <Link to="/hr/directory/new" className="btn-on-banner">
+                  + Add staff
+                </Link>
+              ) : null}
+              {can('hr.attendance') ? (
+                <Link to="/hr/attendance" className="btn-on-banner gold">
+                  Today’s attendance
+                </Link>
+              ) : null}
             </>
           ) : (
             <>
@@ -134,10 +141,10 @@ export default function HrHomePage() {
 
       {isAdmin ? (
         <div className="tiles">
-          <Tile i={1} to="/hr/directory" tone="ink" value={kpis.activeEmployees ?? 0} label="Staff" />
-          <Tile i={2} to="/hr/attendance" tone="green" value={kpis.inside ?? 0} label="In right now" />
-          <Tile i={3} to="/hr/attendance" tone="amber" value={lateToday} label="Late today" />
-          <Tile i={4} to="/hr/leave" tone="blue" value={pendingLeave} label="Leave to approve" />
+          <Tile i={1} to={can('hr.staff') && '/hr/directory'} tone="ink" value={kpis.activeEmployees ?? 0} label="Staff" />
+          <Tile i={2} to={can('hr.attendance') && '/hr/attendance'} tone="green" value={kpis.inside ?? 0} label="In right now" />
+          <Tile i={3} to={can('hr.attendance') && '/hr/attendance'} tone="amber" value={lateToday} label="Late today" />
+          <Tile i={4} to={can('hr.leave') && '/hr/leave'} tone="blue" value={pendingLeave} label="Leave to approve" />
         </div>
       ) : (
         <div className="tiles">
@@ -162,9 +169,11 @@ export default function HrHomePage() {
               <h3 className="section-h m-0 flex items-center gap-2">
                 <span className="live-dot" /> Right now
               </h3>
-              <Link to="/hr/staff" className="text-sm font-bold underline-offset-4 hover:underline">
-                Live board →
-              </Link>
+              {can('hr.board') ? (
+                <Link to="/hr/staff" className="text-sm font-bold underline-offset-4 hover:underline">
+                  Live board →
+                </Link>
+              ) : null}
             </div>
             {!presence ? (
               <div className="grid gap-2">
@@ -174,14 +183,16 @@ export default function HrHomePage() {
               </div>
             ) : people.length === 0 ? (
               <Empty title="No staff yet" hint="Add your first person to start tracking time.">
-                <Link to="/hr/directory/new" className="btn-primary mt-2">
-                  + Add staff
-                </Link>
+                {can('hr.staff.add') ? (
+                  <Link to="/hr/directory/new" className="btn-primary mt-2">
+                    + Add staff
+                  </Link>
+                ) : null}
               </Empty>
             ) : (
               <div className="grid gap-2 sm:grid-cols-2">
                 {people.map((p) => (
-                  <Link
+                  <Person
                     key={p._id}
                     to={`/hr/timesheets/${p._id}`}
                     className="flex items-center gap-3 rounded-2xl px-3 py-2.5 transition hover:bg-[var(--mustard-mist)]"
@@ -194,7 +205,7 @@ export default function HrHomePage() {
                       </p>
                     </div>
                     {p.chip === 'Inside' ? <span className="live-dot" /> : null}
-                  </Link>
+                  </Person>
                 ))}
               </div>
             )}
@@ -203,16 +214,18 @@ export default function HrHomePage() {
           <div className="page-card rise" style={{ '--i': 6 }}>
             <div className="mb-4 flex items-center justify-between gap-3">
               <h3 className="section-h m-0">Leave to approve</h3>
-              <Link to="/hr/leave" className="text-sm font-bold underline-offset-4 hover:underline">
-                Open →
-              </Link>
+              {can('hr.leave') ? (
+                <Link to="/hr/leave" className="text-sm font-bold underline-offset-4 hover:underline">
+                  Open →
+                </Link>
+              ) : null}
             </div>
             {(dash?.pendingApprovals || []).length === 0 ? (
               <Empty title="All clear" hint="Nothing is waiting for you." />
             ) : (
               <div className="grid gap-2">
                 {dash.pendingApprovals.slice(0, 6).map((row) => (
-                  <Link
+                  <Leave
                     key={row._id}
                     to="/hr/leave"
                     className="flex items-center gap-3 rounded-2xl px-3 py-2.5 transition hover:bg-[var(--mustard-mist)]"
@@ -228,7 +241,7 @@ export default function HrHomePage() {
                       </p>
                     </div>
                     <span className="pill p-gold">{row.days || 1}d</span>
-                  </Link>
+                  </Leave>
                 ))}
               </div>
             )}

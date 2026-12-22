@@ -83,11 +83,10 @@ function startMonth(search, today) {
 
 export default function EmployeeAttendancePage() {
   const { employeeId: param } = useParams();
-  const { user } = useHrAuth();
+  const { user, can } = useHrAuth();
   const [search] = useSearchParams();
   const today = todayYmd();
   const employeeId = param === 'me' ? user?._id : param;
-  const isAdmin = user?.hrRole === 'admin';
 
   const [month, setMonth] = useState(() => startMonth(search, today));
   const [employee, setEmployee] = useState(null);
@@ -179,15 +178,15 @@ export default function EmployeeAttendancePage() {
               ›
             </button>
           </div>
-          {isAdmin ? (
-            <>
-              <Link to="/hr/attendance" className="btn-ghost">
-                ← Attendance
-              </Link>
-              <Link to={`/hr/directory/${employeeId}`} className="btn-ghost">
-                ✎ Edit
-              </Link>
-            </>
+          {can('hr.attendance') ? (
+            <Link to="/hr/attendance" className="btn-ghost">
+              ← Attendance
+            </Link>
+          ) : null}
+          {can('hr.staff.edit') ? (
+            <Link to={`/hr/directory/${employeeId}`} className="btn-ghost">
+              ✎ Edit
+            </Link>
           ) : null}
         </div>
       </div>

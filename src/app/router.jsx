@@ -1,10 +1,10 @@
 import { Suspense, lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import AppLayout from '@/shared/components/AppLayout';
 import PageLoader from '@/shared/components/PageLoader';
 import ErrorBoundary from '@/shared/components/ErrorBoundary';
 import { useHrAuth } from '@/shared/hr/HrAuthContext';
-import { TILL_URL, isPosOnly } from '@/modules/registry';
+import { TILL_URL, firstPageFor } from '@/modules/registry';
 
 const HrHomePage = lazy(() =>
   import('@/modules/hr').then((m) => ({ default: m.HrHomePage }))
@@ -43,7 +43,18 @@ const PunchLogsPage = lazy(() =>
   import('@/modules/hr').then((m) => ({ default: m.PunchLogsPage }))
 );
 
-function LazyRoute({ children }) {
+const PermissionsPage = lazy(() =>
+  import('@/modules/access').then((m) => ({ default: m.PermissionsPage }))
+);
+
+/** `need`: any of these permissions opens the page. Without one the person lands on their first page. */
+function LazyRoute({ need, superOnly = false, children }) {
+  const { user, can } = useHrAuth();
+  const { pathname } = useLocation();
+  if (superOnly ? !user?.isSuper : need && !can(...need)) {
+    const first = firstPageFor(user, can);
+    return first && first !== pathname ? <Navigate to={first} replace /> : <ToTill />;
+  }
   return (
     <ErrorBoundary>
       <Suspense fallback={<PageLoader />}>{children}</Suspense>
@@ -51,17 +62,23 @@ function LazyRoute({ children }) {
   );
 }
 
+/** Their own month, or everyone's with Attendance. */
+function TimesheetRoute() {
+  const { employeeId } = useParams();
+  const { user } = useHrAuth();
+  const own = employeeId === 'me' || employeeId === user?._id;
+  return (
+    <LazyRoute need={own ? ['hr.mine', 'hr.attendance'] : ['hr.attendance']}>
+      <EmployeeAttendancePage />
+    </LazyRoute>
+  );
+}
+
 function RequireHr({ children }) {
   const { user, loading } = useHrAuth();
   if (loading) return <PageLoader label="Checking session…" />;
-  // Signing in happens on the till only (Owner tab: email and password), 15 Dec 2026
-  if (!user) return <ToTill />;
-  // POS operators only get the till — never HR pages
-  if (isPosOnly(user.hrRole)) {
-    window.location.replace(TILL_URL);
-    return <PageLoader label="Opening till…" />;
-  }
-  return children;
+  // Signing in happens on the till only (email and password), 15 Dec 2026
+  return user ? children : <ToTill />;
 }
 
 /** The till at /till/ is the one front door: HR has no sign-in page of its own. */
@@ -85,7 +102,7 @@ export default function AppRouter() {
         <Route
           path="/hr"
           element={
-            <LazyRoute>
+            <LazyRoute need={['hr.home', 'hr.mine']}>
               <HrHomePage />
             </LazyRoute>
           }
@@ -93,7 +110,7 @@ export default function AppRouter() {
         <Route
           path="/hr/staff"
           element={
-            <LazyRoute>
+            <LazyRoute need={['hr.board']}>
               <StaffBoardPage />
             </LazyRoute>
           }
@@ -101,7 +118,7 @@ export default function AppRouter() {
         <Route
           path="/hr/directory"
           element={
-            <LazyRoute>
+            <LazyRoute need={['hr.staff']}>
               <DirectoryPage />
             </LazyRoute>
           }
@@ -109,7 +126,7 @@ export default function AppRouter() {
         <Route
           path="/hr/directory/new"
           element={
-            <LazyRoute>
+            <LazyRoute need={['hr.staff.add']}>
               <EmployeeFormPage />
             </LazyRoute>
           }
@@ -117,7 +134,7 @@ export default function AppRouter() {
         <Route
           path="/hr/directory/:id"
           element={
-            <LazyRoute>
+            <LazyRoute need={['hr.staff.edit']}>
               <EmployeeFormPage />
             </LazyRoute>
           }
@@ -125,7 +142,7 @@ export default function AppRouter() {
         <Route
           path="/hr/shifts"
           element={
-            <LazyRoute>
+            <LazyRoute need={['hr.shifts']}>
               <ShiftsPage />
             </LazyRoute>
           }
@@ -133,7 +150,7 @@ export default function AppRouter() {
         <Route
           path="/hr/devices"
           element={
-            <LazyRoute>
+            <LazyRoute need={['hr.devices']}>
               <DevicesPage />
             </LazyRoute>
           }
@@ -141,7 +158,7 @@ export default function AppRouter() {
         <Route
           path="/hr/attendance"
           element={
-            <LazyRoute>
+            <LazyRoute need={['hr.attendance']}>
               <AttendancePage />
             </LazyRoute>
           }
@@ -149,9 +166,7 @@ export default function AppRouter() {
         <Route
           path="/hr/attendance/:employeeId"
           element={
-            <LazyRoute>
-              <EmployeeAttendancePage />
-            </LazyRoute>
+            <TimesheetRoute />
           }
         />
         {/* The month list is gone: each person's timesheet opens from Attendance. */}
@@ -159,15 +174,13 @@ export default function AppRouter() {
         <Route
           path="/hr/timesheets/:employeeId"
           element={
-            <LazyRoute>
-              <EmployeeAttendancePage />
-            </LazyRoute>
+            <TimesheetRoute />
           }
         />
         <Route
           path="/hr/logs"
           element={
-            <LazyRoute>
+            <LazyRoute need={['hr.logs']}>
               <PunchLogsPage />
             </LazyRoute>
           }
@@ -175,7 +188,7 @@ export default function AppRouter() {
         <Route
           path="/hr/leave"
           element={
-            <LazyRoute>
+            <LazyRoute need={['hr.leave', 'hr.mine']}>
               <LeavePage />
             </LazyRoute>
           }
@@ -183,15 +196,23 @@ export default function AppRouter() {
         <Route
           path="/hr/corrections"
           element={
-            <LazyRoute>
+            <LazyRoute need={['hr.corrections', 'hr.mine']}>
               <CorrectionsPage />
+            </LazyRoute>
+          }
+        />
+        <Route
+          path="/hr/permissions"
+          element={
+            <LazyRoute superOnly>
+              <PermissionsPage />
             </LazyRoute>
           }
         />
         <Route
           path="/hr/overtime"
           element={
-            <LazyRoute>
+            <LazyRoute need={['hr.overtime']}>
               <OvertimePage />
             </LazyRoute>
           }

@@ -37,16 +37,16 @@
       <h1 id="greet" class="greet">Good evening</h1>
       <p id="loginDay" class="muted"></p>
 
-      <div class="seg wide" id="roleSeg" role="group" aria-label="Who is signing in">
-        <button type="button" data-role="barista" class="on" aria-pressed="true">Counter</button>
-        <button type="button" data-role="waiter" aria-pressed="false">Waiter</button>
-        <button type="button" data-role="owner" aria-pressed="false">Owner</button>
+      <div class="seg wide" id="roleSeg" role="group" aria-label="How to sign in">
+        <button type="button" data-role="email" class="on" aria-pressed="true">Email</button>
+        <button type="button" data-role="barista" aria-pressed="false">Counter PIN</button>
+        <button type="button" data-role="waiter" aria-pressed="false">Waiter PIN</button>
       </div>
 
-      <!-- the owner signs in with the admin email and password, right here (15 Dec 2026) -->
+      <!-- everyone signs in with their own email and password; what they see comes from Department permissions (22 Dec 2026) -->
       <form id="ownerForm" class="owner-login hidden" autocomplete="off" novalidate>
         <label class="field"><span class="field-l">Email</span>
-          <input type="email" id="ownEmail" name="owner-email" autocomplete="off" inputmode="email" spellcheck="false" maxlength="200" placeholder="admin@fatman.com"></label>
+          <input type="email" id="ownEmail" name="till-email" autocomplete="off" inputmode="email" spellcheck="false" maxlength="200" placeholder="name@fatman.com"></label>
         <label class="field"><span class="field-l">Password</span>
           <span class="pass-wrap">
             <input type="password" id="ownPass" name="password" autocomplete="current-password" maxlength="200" placeholder="Your password">
@@ -75,13 +75,13 @@
   </section>
 </main>
 
-<!-- ============ MODULES: the owner's home after signing in, with today's figures (15 Dec 2026) ============ -->
+<!-- ============ MODULES: after signing in, a card for each side the person may open ============ -->
 <main id="modulesScreen" class="modules hidden">
   <header class="mx-hero">
     <div class="mx-bar">
       <div class="mx-brand"><img src="/img/logo.png" alt="" class="mx-logo"><span class="wordmark">FATMAN</span></div>
       <div class="mx-me">
-        <span class="mx-who"><span class="mod-av" id="modAv" aria-hidden="true">A</span><span><b id="modName">Admin</b><small>Owner</small></span></span>
+        <span class="mx-who"><span class="mod-av" id="modAv" aria-hidden="true">A</span><span><b id="modName">Admin</b><small id="modRole"></small></span></span>
         <button type="button" class="mx-lock" data-act="logout">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
           Lock
@@ -91,12 +91,12 @@
     <div class="mx-hello">
       <p class="mx-day"><span id="modDay"></span> · <span id="mxClock"></span></p>
       <h1 class="mx-title"><span id="modGreet">Good evening</span>,<br><span id="modHi">Admin</span></h1>
-      <p class="mx-sub">Here is today so far. Pick where to go.</p>
+      <p class="mx-sub" id="modSub">Pick where to go.</p>
     </div>
   </header>
 
-  <section class="mx-grid">
-    <button type="button" class="mx-card pos" data-act="mod-pos">
+  <section class="mx-grid" id="mxGrid">
+    <button type="button" class="mx-card pos" id="mxPos" data-act="mod-pos">
       <span class="mx-top">
         <span class="mx-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></span>
         <span class="mx-name"><b>POS Admin</b><small>Sales, orders, stock and close day</small></span>
@@ -118,7 +118,7 @@
       <kbd class="mod-key" aria-hidden="true">1</kbd>
     </button>
 
-    <button type="button" class="mx-card hr" data-act="mod-hr">
+    <button type="button" class="mx-card hr" id="mxHr" data-act="mod-hr">
       <span class="mx-top">
         <span class="mx-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.8c1.7.8 2.7 2.6 3 5.2"/></svg></span>
         <span class="mx-name"><b>HR</b><small>Staff, attendance, timesheets and leave</small></span>
@@ -136,6 +136,7 @@
       <span class="mx-note" id="mxHrNote"></span>
       <kbd class="mod-key" aria-hidden="true">2</kbd>
     </button>
+    <div class="mx-more hidden" id="mxMore"></div>
   </section>
 
   <p class="mx-foot"><span id="verLblM"></span> · Locks itself after 5 minutes idle</p>
@@ -162,6 +163,7 @@
       <button type="button" class="kp-warn hidden" data-act="kp-info" id="kpWarn">Kitchen printer offline</button>
       <button type="button" class="kp-warn hidden" data-act="sound-on" id="sndWarn">Waiter bell is off · tap</button>
       <button type="button" class="sync-pill" data-act="sync" id="syncB"><i></i><span>Ready</span></button>
+      <button type="button" class="btn quiet hidden" data-act="mod-back" id="modBackB">Modules</button>
       <button type="button" class="btn quiet" data-act="logout">Lock</button>
     </div>
   </header>
@@ -208,6 +210,7 @@
             <button type="button" class="btn quiet" id="waiterBtn" data-act="waiter">Waiter</button>
             <button type="button" class="btn quiet" id="discBtn" data-act="discount">Discount</button>
           </div>
+          <p class="table-taken hidden" id="tableTaken" role="status"></p>
           <p class="hint hidden" id="custHint"></p>
           <input type="text" id="orderNote" placeholder="Instructions for the kitchen, optional" aria-label="Instructions for the kitchen, optional" autocomplete="off" maxlength="160">
         </div>
@@ -293,23 +296,25 @@
   <!-- ORDERS -->
   <section id="tabOrders" class="page hidden">
     <div class="page-in">
-      <div class="seg orders-chan" id="ordersChanSeg" role="tablist" aria-label="Order channel">
-        <button type="button" data-v="Counter" class="on" role="tab" aria-selected="true">Counter Orders <b id="ordChanCounter" class="tab-badge soft hidden">0</b></button>
-        <button type="button" data-v="Foodpanda" role="tab" aria-selected="false">Foodpanda <b id="ordChanPanda" class="tab-badge soft hidden">0</b></button>
+      <div class="seg orders-chan" id="ordersPaySeg" role="group" aria-label="Unpaid or paid orders">
+        <button type="button" data-v="Unpaid" class="on">Unpaid Orders <b id="ordNUnpaid" class="tab-badge soft hidden">0</b></button>
+        <button type="button" data-v="Paid">Paid Orders <b id="ordNPaid" class="tab-badge soft hidden">0</b></button>
       </div>
+      <div class="seg orders-chan orders-svc" id="ordersSvcSeg" role="group" aria-label="All, dine in or takeaway orders">
+        <button type="button" data-v="All" class="on">All <b id="ordNAll" class="tab-badge soft hidden">0</b></button>
+        <button type="button" data-v="Dine in">Dine in <b id="ordNDine" class="tab-badge soft hidden">0</b></button>
+        <button type="button" data-v="Takeaway">Takeaway <b id="ordNTake" class="tab-badge soft hidden">0</b></button>
+      </div>
+      <label class="search orders-search">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" id="ordSearch" inputmode="numeric" placeholder="Order number or table number" aria-label="Find an order by its number or its table" autocomplete="off" maxlength="12">
+      </label>
       <div class="orders-block">
         <div class="orders-block-head">
-          <h2 class="h">Waiting to be paid</h2>
-          <span id="bUnpaidCount" class="count hidden">0</span>
+          <h2 class="h" id="ordHead">Waiting to be paid</h2>
         </div>
         <div id="bUnpaid" class="rows orders-lane"></div>
-      </div>
-      <div class="orders-block">
-        <div class="orders-block-head">
-          <h2 class="h">Today's orders</h2>
-        </div>
-        <div id="bOrdersCats" class="orders-cats"></div>
-        <div id="bOrders" class="rows orders-lane hidden"></div>
+        <div id="bOrdersCats" class="orders-cats hidden"></div>
       </div>
       <div class="card pad waiter-only">
         <h2 class="h flush">My shift</h2>
@@ -352,7 +357,7 @@
       <div class="wgh-top">
         <div>
           <h1 class="wgh-h">Stock &amp; Expenses</h1>
-          <p class="wgh-lead">Weigh meat and vegetables in on the scale, and log everything else paid from the till.</p>
+          <p class="wgh-lead">Weigh meat and vegetables in on the scale, and log every other expense.</p>
         </div>
         <div class="wgh-today" id="wghToday"></div>
       </div>
@@ -386,15 +391,15 @@
               </div>
             </div>
             <button type="submit" class="btn primary big" id="wghAdd">Add to stock</button>
-            <p class="wgh-hint">Paid from the till, so the drawer goes down by this much. Keep the supplier's receipt.</p>
+            <p class="wgh-hint">Saved as an expense. The cash in the drawer stays the same. Keep the supplier's receipt.</p>
           </form>
         </div>
       </div>
-      <h2 class="h">Weighed in today</h2>
+      <h2 class="h" id="wghListH">Weighed in today</h2>
       <div id="wghList" class="rows"></div>
 
       <div class="two wgh-exp">
-        <div>
+        <div id="bExpBox">
           <h2 class="h">Log an expense</h2>
           <form class="card form" id="bExpForm" autocomplete="off">
             <label>Items on this receipt</label>
@@ -406,7 +411,7 @@
               </div>
             </div>
             <button type="button" class="btn sm secondary" data-act="exp-line-add" data-form="b">+ Add another item</button>
-            <p class="hint exp-total">Total paid from the till <b id="bExpTotal" class="num">0</b> PKR</p>
+            <p class="hint exp-total">Total <b id="bExpTotal" class="num">0</b> PKR</p>
             <select id="bExpLine" aria-label="Which line of the books"></select>
             <select id="bExpStock" aria-label="Stock item this adds to"></select>
             <input type="number" id="bExpQty" class="hidden" inputmode="decimal" min="0" aria-label="How much arrived">
@@ -441,7 +446,7 @@
         <div class="stat"><span class="stat-l">Cash in</span><b id="bsCash" class="num">0</b></div>
         <div class="stat"><span class="stat-l">Card</span><b id="bsCard" class="num">0</b></div>
         <div class="stat"><span class="stat-l">Transfer</span><b id="bsTrans" class="num">0</b></div>
-        <div class="stat warn"><span class="stat-l">Expenses paid</span><b id="bsExp" class="num">0</b></div>
+        <div class="stat warn"><span class="stat-l">Expenses today</span><b id="bsExp" class="num">0</b></div>
       </div>
 
       <div id="closeB" class="close-card card"></div>
@@ -548,6 +553,7 @@
     <button type="button" data-otab="stock">Stock <b id="oTabLow" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="shelf" id="oTabShelfBtn">Shelf</button>
     <button type="button" data-otab="gas">Gas</button>
+    <button type="button" data-otab="reviews">Reviews <b id="oTabReviews" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="settings">Settings</button>
   </nav>
 
@@ -588,7 +594,7 @@
         <h2 class="h">Where orders came from</h2>
         <div id="chanList" class="rows"></div>
       </section>
-      <section>
+      <section id="oExpBox">
         <h2 class="h">Add an expense</h2>
         <form class="card form" id="oExpForm" autocomplete="off">
           <label>Items on this receipt</label>
@@ -655,7 +661,7 @@
     </div>
     <h2 class="h">Accounts</h2>
     <div id="acctList" class="rows"></div>
-    <h2 class="h">Add an account</h2>
+    <h2 class="h" id="acctFormH">Add an account</h2>
     <form class="card form" id="acctForm" autocomplete="off">
       <label for="acctName">Name</label>
       <input type="text" id="acctName" maxlength="40" placeholder="A person, a company, a delivery app">
@@ -689,7 +695,7 @@
       </span>
     </div>
     <div id="creditList" class="cr-list"></div>
-    <details class="cr-names cr-owner">
+    <details class="cr-names cr-owner" id="crNamesBox">
       <summary><span>Names on the credit list <span class="soft" id="creditNamesN"></span></span><i class="cr-arrow down" aria-hidden="true"></i></summary>
       <p class="hint">The counter adds a new name just by typing it. Waiters are always on the list; they are added and removed in Settings, Waiters.</p>
       <div id="creditPeople" class="cr-chips"></div>
@@ -698,7 +704,7 @@
         <button type="button" class="btn sm secondary" data-act="credit-add">Add name</button>
       </div>
     </details>
-    <details class="cr-names cr-owner">
+    <details class="cr-names cr-owner" id="crPinBox">
       <summary><span>Credit PIN for the counter <span class="soft" id="creditPinState"></span></span><i class="cr-arrow down" aria-hidden="true"></i></summary>
       <p class="hint">The counter's Credit tab opens with this PIN, and your Owner PIN opens it too. Give it only to whoever should see staff credit. At the counter they can settle in cash; cutting from salary stays with you.</p>
       <div class="cr-add">
@@ -767,6 +773,8 @@
 
    <div id="oGas" class="hidden"></div>
 
+   <div id="oReviews" class="hidden"></div>
+
    <div id="oSettings" class="hidden">
     <h2 class="h">Settings</h2>
     <div class="settings">
@@ -784,27 +792,13 @@
         </div>
       </div>
 
-      <div class="card form" id="staffCard">
-        <span class="field-l">Staff and personal logins</span>
-        <p class="hint" id="rolesNote"></p>
-        <div id="staffList"></div>
-        <div class="btn-row">
-          <button type="button" class="btn secondary" data-act="staff-add">Add a person</button>
-          <button type="button" class="btn secondary" data-act="roles-toggle" id="rolesBtn">Turn personal logins on</button>
-          <button type="button" class="btn secondary" data-act="menu-publish">Publish the menu</button>
-        </div>
-        <label for="capIn">Discount the till manager may give alone, in percent</label>
-        <div class="split"><input type="number" id="capIn" inputmode="numeric" min="0" max="100"><button type="button" class="btn secondary" data-act="cap-save">Save</button></div>
-        <p class="hint">Waiters take orders and never money. The till manager takes payment and runs the drawer; a void, a refund, a bigger discount or cash taken out needs a manager's PIN or yours. The kitchen needs no login.</p>
+      <div class="card form hidden" id="permsCard">
+        <span class="field-l">Who can do what</span>
+        <p class="hint">Give each person their own email and password, and switch on what they may open and change: the counter, the waiter tablet, this dashboard and HR.</p>
+        <div class="btn-row"><button type="button" class="btn primary" data-act="mod-perms">Department permissions</button></div>
       </div>
 
-      <div class="card form">
-        <span class="field-l">Approvals, and changes the server refused</span>
-        <div id="apLog" class="rows"></div>
-        <div class="btn-row"><button type="button" class="btn secondary" data-act="log-refresh">Refresh</button></div>
-      </div>
-
-      <div class="card form">
+      <div class="card form" id="waitersCard">
         <span class="field-l">Waiters</span>
         <p class="hint">Each waiter with a photo shows as a face to tap on the order form. Give a waiter a tablet PIN and they sign in on a waiter tablet (Waiter on the sign-in screen) to ring their tables' orders; the till takes the money. Photos stay in the books behind the sign-in.</p>
         <div id="peopleList"></div>
@@ -825,19 +819,21 @@
           <button type="button" class="btn secondary" data-act="test-sync">Test sync</button>
         </div>
         <div id="syncDiag" class="diag hidden"></div>
+        <div id="backupBox">
         <span class="field-l">Backup</span>
         <div class="btn-row">
           <button type="button" class="btn secondary" data-act="export-csv">Download orders (CSV)</button>
           <button type="button" class="btn secondary" data-act="export-json">Download full backup</button>
         </div>
+        </div>
         <p class="hint" id="storeInfo"></p>
       </div>
 
-      <div class="card form">
+      <div class="card form" id="pinCard">
         <span class="field-l">Change a PIN</span>
         <p class="hint" id="pinHint"></p>
         <div class="pin-tool">
-          <select id="pinRole" aria-label="Whose PIN"><option value="barista">Barista</option><option value="owner">Owner</option></select>
+          <select id="pinRole" aria-label="Whose PIN"><option value="barista">Counter</option><option value="owner">Owner (staff credit only)</option></select>
           <input type="password" id="pinNew" inputmode="numeric" maxlength="4" placeholder="New 4-digit PIN" aria-label="New PIN" autocomplete="new-password">
           <button type="button" class="btn secondary" data-act="pin-line" id="pinGo">Change PIN</button>
         </div>
@@ -866,7 +862,9 @@
 
 <script src="/till/config.js"></script>
 <script src="/till/tax.js"></script>
+<script src="/till/qr.js"></script>
 <script src="/till/app.js"></script>
 <script src="/till/gas.js"></script>
+<script src="/till/reviews.js"></script>
 </body>
 </html>

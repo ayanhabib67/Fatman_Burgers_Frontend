@@ -15,8 +15,8 @@ function to12h(hhmm) {
 }
 
 export default function ShiftsPage() {
-  const { user } = useHrAuth();
-  const manage = user?.hrRole === 'admin';
+  const { can } = useHrAuth();
+  const manage = can('hr.shifts.edit');
   const [items, setItems] = useState([]);
   const [form, setForm] = useState({
     name: '',

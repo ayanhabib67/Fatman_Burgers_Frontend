@@ -25,9 +25,9 @@ function overtimePill(status) {
 }
 
 export default function OvertimePage() {
-  const { user } = useHrAuth();
-  const canStart = user?.hrRole === 'admin';
-  const isHr = user?.hrRole === 'admin';
+  const { can } = useHrAuth();
+  const canStart = can('hr.overtime.add');
+  const canDelete = can('hr.overtime.remove');
   const initial = monthKeyFromDate();
   const [year, setYear] = useState(initial.year);
   const [month, setMonth] = useState(initial.month);
@@ -224,7 +224,7 @@ export default function OvertimePage() {
                           End
                         </button>
                       )}
-                      {isHr && (
+                      {canDelete && (
                         <button
                           type="button"
                           className="btn-ghost"

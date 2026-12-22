@@ -15,6 +15,8 @@ const STATUS_CHIPS = [
 
 function PersonMenu({ row, open, onOpen, onAction }) {
   const navigate = useNavigate();
+  const { can } = useHrAuth();
+  if (!can('hr.staff.edit', 'hr.attendance', 'hr.staff.status', 'hr.staff.remove')) return null;
   return (
     <div className="person-menu" onClick={(e) => e.stopPropagation()}>
       <button type="button" aria-label={`Options for ${row.displayName}`} onClick={() => onOpen(open ? null : row._id)}>
@@ -22,21 +24,29 @@ function PersonMenu({ row, open, onOpen, onAction }) {
       </button>
       {open ? (
         <div className="pop" role="menu">
-          <button type="button" onClick={() => navigate(`/hr/directory/${row._id}`)}>
-            ✎ Edit
-          </button>
-          <button type="button" onClick={() => navigate(`/hr/timesheets/${row._id}`)}>
-            ◷ Timesheet
-          </button>
-          <button
-            type="button"
-            onClick={() => onAction(row, row.status === 'active' ? 'deactivate' : 'activate')}
-          >
-            ◐ {row.status === 'active' ? 'Set inactive' : 'Set active'}
-          </button>
-          <button type="button" className="danger" onClick={() => onAction(row, 'remove')}>
-            ✕ Remove
-          </button>
+          {can('hr.staff.edit') ? (
+            <button type="button" onClick={() => navigate(`/hr/directory/${row._id}`)}>
+              ✎ Edit
+            </button>
+          ) : null}
+          {can('hr.attendance') ? (
+            <button type="button" onClick={() => navigate(`/hr/timesheets/${row._id}`)}>
+              ◷ Timesheet
+            </button>
+          ) : null}
+          {can('hr.staff.status') ? (
+            <button
+              type="button"
+              onClick={() => onAction(row, row.status === 'active' ? 'deactivate' : 'activate')}
+            >
+              ◐ {row.status === 'active' ? 'Set inactive' : 'Set active'}
+            </button>
+          ) : null}
+          {can('hr.staff.remove') ? (
+            <button type="button" className="danger" onClick={() => onAction(row, 'remove')}>
+              ✕ Remove
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -44,9 +54,15 @@ function PersonMenu({ row, open, onOpen, onAction }) {
 }
 
 export default function DirectoryPage() {
-  const { user } = useHrAuth();
+  const { can } = useHrAuth();
   const navigate = useNavigate();
-  const manage = user?.hrRole === 'admin';
+  const canAdd = can('hr.staff.add');
+  /* a tap on a person opens what this user may see of them */
+  const openPerson = can('hr.staff.edit')
+    ? (id) => navigate(`/hr/directory/${id}`)
+    : can('hr.attendance')
+      ? (id) => navigate(`/hr/timesheets/${id}`)
+      : null;
   const [q, setQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
   const [status, setStatus] = useState('active');
@@ -153,10 +169,12 @@ export default function DirectoryPage() {
           </p>
         </div>
         <div className="page-head-actions">
-          <button type="button" onClick={exportCsv} className="btn-ghost">
-            ⇩ Export
-          </button>
-          {manage ? (
+          {can('hr.staff.export') ? (
+            <button type="button" onClick={exportCsv} className="btn-ghost">
+              ⇩ Export
+            </button>
+          ) : null}
+          {canAdd ? (
             <Link to="/hr/directory/new" className="btn-primary">
               + Add staff
             </Link>
@@ -228,7 +246,7 @@ export default function DirectoryPage() {
         </div>
       ) : (
         <div className="people">
-          {manage && status !== 'inactive' && !filtered && page === 1 ? (
+          {canAdd && status !== 'inactive' && !filtered && page === 1 ? (
             <Link to="/hr/directory/new" className="add-card rise">
               <span>+</span>
               Add staff
@@ -239,15 +257,13 @@ export default function DirectoryPage() {
               key={row._id}
               className={`person rise${row.status !== 'active' ? ' off' : ''}`}
               style={{ '--i': Math.min(idx + 1, 14), zIndex: menuFor === row._id ? 5 : undefined }}
-              onClick={() => (manage ? navigate(`/hr/directory/${row._id}`) : null)}
+              onClick={() => openPerson?.(row._id)}
               tabIndex={0}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && manage) navigate(`/hr/directory/${row._id}`);
+                if (e.key === 'Enter') openPerson?.(row._id);
               }}
             >
-              {manage ? (
-                <PersonMenu row={row} open={menuFor === row._id} onOpen={setMenuFor} onAction={onAction} />
-              ) : null}
+              <PersonMenu row={row} open={menuFor === row._id} onOpen={setMenuFor} onAction={onAction} />
               <div className="person-top pr-8">
                 <Avatar name={row.displayName} src={row.photoUrl} size={58} dim={row.status !== 'active'} />
                 <div className="min-w-0">

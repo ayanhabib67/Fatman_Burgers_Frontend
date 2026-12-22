@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { hrClient, getHrToken, setHrToken } from '@/shared/api/hrClient';
 
 const HrAuthContext = createContext(null);
@@ -42,8 +42,14 @@ export function HrAuthProvider({ children }) {
     setUser(null);
   };
 
+  /** May this person use any of these? Keys are the ones on the Department permissions page. */
+  const can = useMemo(() => {
+    const mine = new Set(user?.perms || []);
+    return (...keys) => Boolean(user) && (user.isSuper || keys.some((k) => mine.has(k)));
+  }, [user]);
+
   return (
-    <HrAuthContext.Provider value={{ user, loading, login, logout, refresh }}>
+    <HrAuthContext.Provider value={{ user, loading, can, login, logout, refresh }}>
       {children}
     </HrAuthContext.Provider>
   );
