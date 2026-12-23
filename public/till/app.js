@@ -5436,6 +5436,8 @@ function unpaidRow(o, withChannel, sn) {
     '<p>' + esc(itemsText(o)) + '</p>' + runNoteLine(o) + '<p>Rung ' + esc(dayText(o)) + ' at ' + esc(shortTime(o)) + (o.svc ? ', ' + esc(o.svc) : '') + (withChannel ? ', ' + esc(o.channel) : '') + '</p></div>' +
     '<div class="row-side"><span class="row-amt">' + n0(o.total) + '</span>' +
     '<button type="button" class="btn sm secondary" data-act="reslip" data-id="' + o.id + '">Print slip</button>' +
+    /* the full bill with prices and tax, as on a paid order; the order stays unpaid. Waiters have no printer. */
+    (isRole('waiter') ? '' : '<button type="button" class="btn sm secondary" data-act="reprint" data-id="' + o.id + '">Reprint</button>') +
     (rolesOn && !o.servedAt ? '<button type="button" class="btn sm secondary" data-act="served" data-id="' + o.id + '">Served</button>' : '') +
     runNoteBtn(o) +
     '<button type="button" class="btn sm secondary" data-act="chg-ask" data-id="' + o.id + '">Change</button>' +

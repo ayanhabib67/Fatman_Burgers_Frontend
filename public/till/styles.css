@@ -361,6 +361,9 @@ input:focus,select:focus{outline:none;border-color:var(--espresso);box-shadow:0 
 .row p{font-size:14px;color:var(--mocha);overflow-wrap:anywhere}
 .row.void h3 .num{text-decoration:line-through}
 .row-side{display:flex;align-items:center;gap:8px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+/* an order keeps room for its text; the buttons go on a second line instead */
+.row:has(> .row-table) > .row-main{flex:1 0 230px}
+.row:has(> .row-table) > .row-side{flex:0 1 auto}
 .row-amt{font-family:var(--display);font-size:20px;margin-right:4px;text-align:right}
 .row-amt small{display:block;font-family:var(--body);font-size:13px;font-weight:600;color:var(--matcha)}
 .badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700}
