@@ -27,13 +27,17 @@ function applyOrderTax(o) {
   o.tax = { rate: t.rate, sale: t.sale, tax: t.tax };
   o.total = t.total;
 }
-/* MENU starts from config as offline fallback; loadMenuFromServer() replaces it from Mongo. */
-var MENU = (CFG.MENU || []).map(function (m) { var x = { c: m.c, n: m.n, p: m.p, k: m.k, i: m.i || '' }; if (Array.isArray(m.parts) && m.parts.length) x.parts = cleanDefParts(m.parts); return x; });
+/* MENU starts from the last menu the server gave this device, or from config.js on a new one (no costs in it: anyone can
+   open that file). loadMenuFromServer() replaces it once someone is signed in. */
+var MENU = (CFG.MENU || []).map(function (m) { var x = { c: m.c, n: m.n, p: m.p, k: num(m.k), i: m.i || '' }; if (Array.isArray(m.parts) && m.parts.length) x.parts = cleanDefParts(m.parts); return x; });
 var menuFromDb = false;
 /* Outlets (10 Oct 2026): one database, more than one shop. The till names its shop on sign-in and
    keeps its own books on the device, so a phone can hold both tills without mixing them up. */
 var OUTLET = /^[a-z][a-z0-9_-]{1,19}$/.test(String(CFG.OUTLET || '')) ? CFG.OUTLET : 'whipped';
 var SUF = OUTLET === 'whipped' ? '' : '_' + OUTLET;
+var MENU_KEY = 'whipped_pos_menu' + SUF;
+try { applyDbMenu(JSON.parse(localStorage.getItem(MENU_KEY) || '[]')); } catch (e) {}
+menuFromDb = false;   /* kept from last time; not read from the server yet */
 var BRAND = Object.assign({
   name: 'Whipped', wordmark: 'WHIPPED', app: 'Whipped POS', tagline: 'CRAFTED WITH CARE. MADE FOR YOU.',
   thing: 'drink', things: 'drinks', start: 'tap a drink to start', statement: 'Whipped Coffee', salePrefix: 'Whipped Sale', filePrefix: 'whipped', staff: 'Barista'
@@ -757,9 +761,10 @@ function apiSync(cb, round) {
     var seeded = false;
     if (asRole !== 'waiter' && (!asWho || asWho.super)) {   /* a waiter's tablet does not read the books, so it seeds none */
       if (!more.accounts.length) { seedAccounts(); seeded = true; }
-      if (!more.stock.length && !more.recipes.length) { seedStock(); seeded = true; }
+      if (CFG.STOCK && !more.stock.length && !more.recipes.length) { seedStock(); seeded = true; }
     }
     if (seeded && waiting()) { apiSync(cb, (round || 0) + 1); return; }
+    if (!menuFromDb && Date.now() - menuAt > 5000) loadMenuFromServer();   /* the one asked for at sign-in did not arrive */
     watchKitchen();
     setSync('ok', 'Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
     if (cb) cb(true);
@@ -799,24 +804,24 @@ function applyDbMenu(items) {
    off reaches every till without a reload. An unchanged menu is left as it is, tiles and all. */
 var menuSig = '', menuAt = 0;
 function loadMenuFromServer(cb) {
-  var url = '/api/v1/menu?outlet=' + encodeURIComponent(OUTLET);
+  var tk = token();
+  if (!tk) { if (cb) cb(false); return; }   /* the menu holds the making costs, so the server gives it to a signed-in till only */
   menuAt = Date.now();
-  fetch(url, { method: 'GET', headers: { Accept: 'application/json' } })
-    .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('menu ' + r.status)); })
-    .then(function (data) {
-      var items = (data && data.items) || [], sig = JSON.stringify(items);
-      if (items.length && sig === menuSig) { if (cb) cb(true); return; }
-      if (applyDbMenu(items)) {
-        menuSig = sig;
-        try {
-          if (role === 'barista') { renderCats(); renderTiles(); }
-        } catch (e) {}
-        if (cb) cb(true);
-        return;
-      }
-      if (cb) cb(false);
-    })
-    .catch(function () { if (cb) cb(false); });
+  api('pos_menu', { token: tk }, function (err, data) {
+    if (err || !data || !data.ok) { if (cb) cb(false); return; }
+    var items = data.items || [], sig = JSON.stringify(items);
+    if (items.length && sig === menuSig) { if (cb) cb(true); return; }
+    if (applyDbMenu(items)) {
+      menuSig = sig;
+      try { localStorage.setItem(MENU_KEY, sig); } catch (e) {}
+      try {
+        if (role === 'barista') { renderCats(); renderTiles(); }
+      } catch (e) {}
+      if (cb) cb(true);
+      return;
+    }
+    if (cb) cb(false);
+  });
 }
 function startSync() {
   loadMenuFromServer();
@@ -4012,7 +4017,8 @@ function recipeOf(c, n) {
 function recipeCost(r) {
   return sumOf(r.lines || [], function (l) { var it = stockById(num(l.s)); return it ? unitCost(it) * num(l.q) : 0; });
 }
-/* The stock list and recipes from the costing sheet, in config.js. Fixed ids, so devices do not make doubles. */
+/* The stock list and recipes from the costing sheet, for a shop whose config.js holds them (FatMan's does not: anyone can
+   open that file). Fixed ids, so devices do not make doubles. */
 function seedStock() {
   if (more.stock.length || more.recipes.length) return;
   (CFG.STOCK || []).forEach(function (it) {
@@ -4041,7 +4047,8 @@ function stockDetailsDiffer(a, b) {
   return ['i', 'pl', 'w'].some(function (k) { return a[k] !== b[k]; });
 }
 function stockPhoto(it) {
-  return it.i ? '<img class="stock-thumb" src="/img/' + esc(it.i) + '.jpg" loading="lazy" alt="">' : '';
+  var i = stockImg(it);
+  return i ? '<img class="stock-thumb" src="/img/' + esc(i) + '.jpg" loading="lazy" alt="">' : '';
 }
 function stockPackLabel(it) {
   return it.pl ? '<small class="muted" style="display:block">' + esc(it.pl) + '</small>' : '';
@@ -5645,9 +5652,7 @@ function weighedToday() {
   return liveExpenses().filter(function (e) { return e.wkg != null && e.iso === isoNow(); }).sort(function (a, b) { return b.id - a.id; });
 }
 function stockImg(it) {
-  if (it.i) return it.i;
-  var src = (CFG.STOCK || []).filter(function (x) { return x.id === it.id; })[0];
-  return src && src.i ? src.i : '';
+  return it.i || (CFG.STOCK_PICS || {})[it.id] || '';
 }
 function weighThumb(it, cls) {
   var img = stockImg(it);

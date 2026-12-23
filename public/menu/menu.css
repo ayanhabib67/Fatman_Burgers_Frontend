@@ -1,0 +1,144 @@
+/* The menu a customer opens from the code on the table. Same wall, ink outlines, faces and red check as the review page
+   (/review/). Made for a phone held in one hand. */
+@font-face{font-family:'Anton';src:url('/fonts/anton.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Bricolage';src:url('/fonts/bricolage-grotesque.woff2') format('woff2');font-weight:400 800;font-display:swap}
+:root{
+  --mustard:#F0B82F; --ink:#161616; --ketchup:#D62E38; --wall:#F8F6F2; --muted:#6B6250; --bar:58px;
+  --display:'Anton','Impact','Arial Narrow Bold',sans-serif;
+  --body:'Bricolage',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;background:var(--wall)}
+body{position:relative;isolation:isolate;font-family:var(--body);font-size:17px;line-height:1.35;color:var(--ink);min-height:100vh;-webkit-tap-highlight-color:transparent}
+body::before{content:'';position:absolute;z-index:-1;inset:0;background:url('/review/pattern.svg') 50% 0/140px;opacity:.06}
+main{overflow-x:clip}
+ul{list-style:none}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:3px solid var(--ketchup);outline-offset:3px;border-radius:6px}
+
+/* first screen: FatMan brings the tray to the table, and the parts of the menu lie on it */
+.hero{padding-top:max(16px,env(safe-area-inset-top));overflow:hidden}
+header{max-width:480px;margin:0 auto;padding:0 20px;display:flex;justify-content:space-between;align-items:center;min-height:34px}
+.wordmark{font-family:var(--display);font-size:26px;letter-spacing:.06em;line-height:1}
+.tag{background:var(--ink);color:#fff;font-weight:700;font-size:14px;border-radius:99px;padding:6px 13px}
+.scene{--w:min(88vw,clamp(264px,43vh,410px));position:relative;width:var(--w);margin:8px auto 0}
+@supports (height:1svh){.scene{--w:min(88vw,clamp(264px,43svh,410px))}}
+h1{font-family:var(--display);font-weight:400;font-size:calc(var(--w)*.5);line-height:.86;letter-spacing:.005em;text-transform:uppercase;text-align:center;white-space:nowrap;margin:0 -20%;padding-top:.06em}
+.boss{position:relative;clip-path:inset(-60vh -30vw 0);margin-top:calc(var(--w)*-.27);height:calc(var(--w)*.83)}
+.boss i{position:absolute;left:41%;top:14%;width:22%;height:12%;background:#fff;border-radius:50%}
+.man{position:relative;display:block;width:100%;height:auto}
+.boss .on{position:absolute;opacity:0;filter:drop-shadow(0 3px 0 rgba(22,22,22,.22))}
+.boss .burger{width:33%;left:34.5%;bottom:11%}
+.boss .fries{width:18.5%;left:21.5%;bottom:14%}
+.boss .cola{width:23%;left:59.5%;bottom:14.5%}
+.ready .boss .on{opacity:1;animation:land .5s cubic-bezier(.3,1.3,.5,1) backwards}
+.ready .boss .fries{animation-delay:.08s}.ready .boss .cola{animation-delay:.18s}.ready .boss .burger{animation-delay:.3s}
+@keyframes land{0%{transform:translateY(-120px);opacity:0}55%{transform:translateY(0) scale(1.08,.88);opacity:1}100%{transform:none}}
+.table{position:relative;border-top:5px solid var(--ink);padding:26px 16px 10px}
+.hint{width:fit-content;max-width:100%;margin:0 auto;background:#fff;border:3px solid var(--ink);border-radius:18px;padding:12px 18px;font-weight:600;text-align:center;text-wrap:balance}
+.tax{color:var(--muted);font-size:15px;font-weight:600;text-align:center;text-wrap:balance;margin-top:18px}
+#tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:26px 10px;max-width:480px;margin:0 auto}
+#tiles a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0;height:112px;padding:0 4px 9px;background:#fff;border:3px solid var(--ink);border-radius:18px;box-shadow:0 5px 0 var(--ink);touch-action:manipulation;transition:transform .1s,box-shadow .1s;animation:lay .4s calc(.3s + var(--i)*50ms) cubic-bezier(.3,1.4,.5,1) backwards}
+#tiles a:active,#tiles a.go{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+@keyframes lay{from{transform:translateY(30px) scale(.9);opacity:0}}
+#tiles b{font-family:var(--display);font-weight:400;font-size:21px;line-height:1.05;letter-spacing:.02em;text-transform:uppercase;text-align:center;overflow-wrap:anywhere}
+#tiles small{font-size:13.5px;font-weight:600;color:var(--muted);line-height:1.2}
+#tiles img,#tiles svg{position:absolute;left:50%;bottom:50px;width:84%;height:78px;object-fit:contain;object-position:50% 100%;transform:translateX(-50%);filter:drop-shadow(0 3px 0 rgba(22,22,22,.18));transition:transform .2s cubic-bezier(.3,1.6,.5,1)}
+#tiles a.go img{transform:translateX(-50%) translateY(-10px) rotate(-5deg)}
+#tiles .wide{grid-column:1/-1;height:84px;align-items:flex-start;justify-content:center;padding:0 0 0 18px;background:var(--ink);color:#fff;box-shadow:0 5px 0 rgba(22,22,22,.35)}
+#tiles .wide b{font-size:38px;line-height:1}
+#tiles .wide small{color:#fff;font-size:15px;margin-top:3px}
+#tiles .wide span{position:absolute;right:8px;bottom:7px;display:flex;align-items:flex-end}
+#tiles .wide img{position:static;width:auto;height:auto;max-width:23vw;max-height:88px;margin-left:-8px;transform:none}
+#tiles .wide.go img{transform:translateY(-8px)}
+.again{display:block;margin:16px auto 6px;font:400 22px/1 var(--display);text-transform:uppercase;color:#fff;background:var(--ketchup);border:3px solid var(--ink);border-radius:16px;box-shadow:0 5px 0 var(--ink);padding:16px 26px;cursor:pointer}
+
+/* comes down once the first screen is gone */
+.bar{position:fixed;inset:0 0 auto;z-index:5;background:#fff;border-bottom:3px solid var(--ink);visibility:hidden;transform:translateY(-100%);transition:transform .22s,visibility .22s}
+.bar.show{visibility:visible;transform:none}
+.bar div{display:flex;align-items:center;gap:4px;max-width:480px;margin:0 auto;overflow-x:auto;scrollbar-width:none;padding:6px 12px;position:relative}
+.bar div::-webkit-scrollbar{display:none}
+.bar a{flex:none;font-family:var(--display);font-size:18px;letter-spacing:.02em;line-height:1;padding:12px 12px;border-radius:12px;white-space:nowrap}
+.bar a.on{background:var(--ink);color:#fff}
+.bar .up{padding:6px}
+.bar .up svg{display:block;width:34px;stroke:var(--ink);stroke-width:3;stroke-linejoin:round}
+
+/* each part starts with its own layer of the burger */
+.part{max-width:480px;margin:0 auto;padding:34px 20px 6px;scroll-margin-top:calc(var(--bar) - 8px)}
+h2{font-weight:400;margin-bottom:20px}
+h2 text{font-family:var(--display);letter-spacing:.03em;text-transform:uppercase}
+h2 span,legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+h2 svg{display:block;width:100%;overflow:visible}
+.note{font-weight:600;text-align:center;margin:-6px 0 14px}
+h3{font-family:var(--display);font-weight:400;line-height:1.08;text-transform:uppercase;letter-spacing:.01em}
+.price{font-family:var(--display);font-weight:400;font-size:25px;line-height:1;color:var(--ketchup)}
+.cut{display:block;width:100%;height:100%;min-height:0;object-fit:contain;filter:drop-shadow(0 5px 0 rgba(22,22,22,.14))}
+.framed{display:block;width:100%;aspect-ratio:1;object-fit:cover;border:3px solid var(--ink);border-radius:20px}
+.pic{display:grid;grid-template:100%/100%;place-items:center}
+.pic.hit .cut,.pic.hit .framed{animation:hit .5s cubic-bezier(.3,1.4,.5,1)}
+@keyframes hit{0%{transform:scale(1.12,.7)}45%{transform:scale(.95,1.07)}100%{transform:none}}
+
+/* deals: the posters, side by side under the thumb */
+.deals{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 20px;margin:0 -20px;padding:0 20px 8px;scrollbar-width:none}
+.deals::-webkit-scrollbar{display:none}
+.deal{flex:0 0 min(82%,350px);scroll-snap-align:start}
+.deal:only-child{flex-basis:100%}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:12px}
+.deal h3{font-size:25px}
+.deal ul{margin-top:5px;font-weight:500;color:var(--muted)}
+
+/* burgers and chicken: big, left and right in turn */
+.big>li{display:grid;grid-template-columns:54% 1fr;align-items:center;gap:16px;padding:12px 0 20px}
+.big>li.flip{grid-template-columns:1fr 54%}
+.big>li.flip .pic{order:2}
+.big .pic{height:196px;transform:rotate(-3deg)}
+.big .flip .pic{transform:rotate(3deg)}
+.big h3{font-size:30px}
+.big p,.pair p{font-weight:500;color:var(--muted);font-size:15.5px;margin-top:6px;text-wrap:pretty}
+.big .txt>.price{display:block;font-size:30px;margin-top:10px}
+.sizes{border:0;display:grid;gap:7px;margin-top:12px;min-width:0}
+.sizes label{position:relative;cursor:pointer;touch-action:manipulation}
+.sizes input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.sizes label>span{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;border:2.5px solid var(--ink);border-radius:12px;background:#fff;padding:8px 11px;min-height:44px}
+.sizes b{font-family:var(--display);font-weight:400;font-size:20px;letter-spacing:.01em}
+.sizes input:checked+span{background:var(--ink);color:#fff}
+.sizes input:focus-visible+span{outline:3px solid var(--ketchup);outline-offset:2px}
+
+/* two in a row */
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:26px 16px;padding-bottom:14px}
+.pair li{text-align:center}
+.pair .pic{height:166px}
+.pair h3{font-size:22px;margin-top:12px}
+.pair p{font-size:15px;margin-top:4px}
+.pair .price{display:block;margin-top:7px}
+
+/* three in a row */
+.small{display:grid;grid-template-columns:repeat(3,1fr);gap:24px 10px;padding-bottom:14px}
+.small li{text-align:center}
+.small .pic{height:128px}
+.small h3{font-size:18px;margin-top:10px}
+.small .price{display:block;font-size:22px;margin-top:6px}
+
+/* add-ons */
+.list li{display:flex;align-items:center;gap:12px;padding:7px 0}
+.list .pic{width:74px;height:58px;flex:none}
+.list .cut{filter:none}
+.list h3{font-size:21px}
+.list i{flex:1;border-bottom:3px dotted var(--ink);opacity:.35;transform:translateY(5px)}
+
+/* the end: he serves it, on the burger wrap's red check */
+footer{text-align:center;margin-top:44px;overflow:hidden}
+.bubble{position:relative;display:inline-block;background:#fff;border:3px solid var(--ink);border-radius:20px;padding:13px 22px;font-weight:700;font-size:19px}
+.bubble::after{content:'';position:absolute;left:50%;bottom:-13px;width:20px;height:20px;background:#fff;border:solid var(--ink);border-width:0 3px 3px 0;transform:translateX(-50%) rotate(45deg) skew(8deg,8deg)}
+.serve{position:relative;width:290px;margin:24px auto 0}
+.serve i{position:absolute;left:41%;top:12%;width:22%;height:9%;background:#fff;border-radius:50%}
+.serve .man{position:relative;display:block;width:100%;height:auto}
+.serve .on{position:absolute;width:43%;left:30%;bottom:27%}
+.handle{font-family:var(--display);font-size:22px;letter-spacing:.03em;border-top:3px solid var(--ink);padding:22px 0 calc(22px + env(safe-area-inset-bottom));
+  background:linear-gradient(#fff,#fff) 50% 50%/230px 46px no-repeat,repeating-linear-gradient(90deg,rgba(214,46,56,.55) 0 18px,transparent 18px 36px),repeating-linear-gradient(0deg,rgba(214,46,56,.55) 0 18px,transparent 18px 36px),#fff}
+.nojs{padding:20px;text-align:center;font-weight:700}
+@media (min-width:400px){#tiles .wide img{max-width:92px}}
+@media (max-width:389px){#tiles .wide img{max-height:74px;max-width:21vw}#tiles .wide b{font-size:32px}}
+@media (max-width:350px){#tiles{gap:26px 7px}#tiles b{font-size:18px}.big>li,.big>li.flip{grid-template-columns:46% 1fr}.big>li.flip{grid-template-columns:1fr 46%}.big h3{font-size:26px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

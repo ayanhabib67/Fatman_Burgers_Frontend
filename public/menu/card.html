@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Table card | FatMan Burger</title>
+<!-- The card for the tables, to print: one A6 card, or with ?sheet four of them on an A4 page with cutting lines.
+     The code opens https://fatman-pos.greenwich.edu.pk/menu/ (version 5, level H: it still reads with about a tenth of it dirty or scratched).
+     Printed cards cannot be changed: if the address of the menu ever moves, keep this one working. -->
+<style>
+@font-face{font-family:'Anton';src:url('/fonts/anton.woff2') format('woff2')}
+@font-face{font-family:'Bricolage';src:url('/fonts/bricolage-grotesque.woff2') format('woff2');font-weight:400 800}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{background:#fff}
+.card{position:relative;isolation:isolate;width:105mm;height:148mm;background:#F8F6F2;overflow:hidden;color:#161616}
+.card::before{content:'';position:absolute;z-index:-1;inset:0;background:url('/review/pattern.svg') 50% 0/30mm;opacity:.07}
+.card>svg{position:absolute;left:50%;top:5mm;width:82mm;transform:translateX(-50%);overflow:visible}
+.card text{font-family:'Anton',sans-serif;text-transform:uppercase}
+.foot{position:absolute;inset:auto 0 0;height:11mm;border-top:.9mm solid #161616;display:grid;place-items:center;
+  background:repeating-linear-gradient(90deg,rgba(214,46,56,.55) 0 3.5mm,transparent 3.5mm 7mm),repeating-linear-gradient(0deg,rgba(214,46,56,.55) 0 3.5mm,transparent 3.5mm 7mm),#fff}
+.foot span{background:#fff;font:700 3.5mm/1 'Bricolage',sans-serif;padding:1.6mm 3.5mm;border-radius:1mm}
+.sheet{width:210mm;height:296mm;display:grid;grid-template-columns:105mm 105mm;position:relative}
+.sheet .card{outline:.2mm dashed #999;outline-offset:-.1mm}
+</style>
+</head>
+<body>
+<template id="qr"><path fill="#161616" shape-rendering="crispEdges" d="M4 4h7v1h-7zM12 4h1v1h-1zM15 4h1v1h-1zM20 4h1v1h-1zM22 4h3v1h-3zM28 4h2v1h-2zM34 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM15 5h1v1h-1zM18 5h3v1h-3zM22 5h1v1h-1zM26 5h1v1h-1zM29 5h4v1h-4zM34 5h1v1h-1zM40 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h3v1h-3zM19 6h8v1h-8zM28 6h1v1h-1zM34 6h1v1h-1zM36 6h3v1h-3zM40 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM13 7h4v1h-4zM18 7h1v1h-1zM22 7h2v1h-2zM25 7h1v1h-1zM28 7h4v1h-4zM34 7h1v1h-1zM36 7h3v1h-3zM40 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM14 8h1v1h-1zM17 8h6v1h-6zM25 8h3v1h-3zM29 8h1v1h-1zM34 8h1v1h-1zM36 8h3v1h-3zM40 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h2v1h-2zM15 9h1v1h-1zM18 9h1v1h-1zM20 9h3v1h-3zM24 9h2v1h-2zM29 9h4v1h-4zM34 9h1v1h-1zM40 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h1v1h-1zM32 10h1v1h-1zM34 10h7v1h-7zM12 11h1v1h-1zM14 11h2v1h-2zM17 11h2v1h-2zM20 11h4v1h-4zM25 11h1v1h-1zM27 11h2v1h-2zM30 11h1v1h-1zM32 11h1v1h-1zM6 12h3v1h-3zM10 12h1v1h-1zM12 12h5v1h-5zM18 12h1v1h-1zM20 12h2v1h-2zM24 12h2v1h-2zM27 12h2v1h-2zM33 12h3v1h-3zM38 12h3v1h-3zM4 13h5v1h-5zM11 13h2v1h-2zM17 13h4v1h-4zM25 13h1v1h-1zM29 13h1v1h-1zM35 13h1v1h-1zM37 13h1v1h-1zM5 14h3v1h-3zM10 14h6v1h-6zM17 14h2v1h-2zM22 14h1v1h-1zM24 14h1v1h-1zM29 14h4v1h-4zM34 14h2v1h-2zM37 14h1v1h-1zM39 14h2v1h-2zM4 15h1v1h-1zM7 15h3v1h-3zM13 15h1v1h-1zM18 15h1v1h-1zM20 15h2v1h-2zM23 15h4v1h-4zM30 15h3v1h-3zM34 15h3v1h-3zM39 15h2v1h-2zM5 16h1v1h-1zM8 16h1v1h-1zM10 16h4v1h-4zM17 16h7v1h-7zM25 16h7v1h-7zM33 16h2v1h-2zM36 16h5v1h-5zM4 17h2v1h-2zM7 17h2v1h-2zM13 17h2v1h-2zM17 17h1v1h-1zM19 17h2v1h-2zM22 17h1v1h-1zM28 17h2v1h-2zM33 17h1v1h-1zM35 17h1v1h-1zM37 17h2v1h-2zM7 18h2v1h-2zM10 18h1v1h-1zM12 18h1v1h-1zM14 18h1v1h-1zM16 18h1v1h-1zM21 18h2v1h-2zM25 18h7v1h-7zM33 18h1v1h-1zM35 18h3v1h-3zM39 18h2v1h-2zM4 19h1v1h-1zM6 19h3v1h-3zM13 19h1v1h-1zM15 19h6v1h-6zM23 19h1v1h-1zM27 19h2v1h-2zM31 19h1v1h-1zM33 19h3v1h-3zM40 19h1v1h-1zM4 20h1v1h-1zM10 20h1v1h-1zM12 20h3v1h-3zM16 20h2v1h-2zM22 20h1v1h-1zM24 20h4v1h-4zM29 20h2v1h-2zM32 20h3v1h-3zM36 20h1v1h-1zM38 20h3v1h-3zM4 21h2v1h-2zM7 21h2v1h-2zM12 21h2v1h-2zM17 21h1v1h-1zM22 21h2v1h-2zM27 21h1v1h-1zM32 21h2v1h-2zM38 21h1v1h-1zM4 22h1v1h-1zM7 22h2v1h-2zM10 22h1v1h-1zM13 22h1v1h-1zM17 22h1v1h-1zM19 22h4v1h-4zM26 22h1v1h-1zM28 22h1v1h-1zM30 22h3v1h-3zM36 22h1v1h-1zM39 22h2v1h-2zM8 23h1v1h-1zM11 23h2v1h-2zM14 23h1v1h-1zM16 23h2v1h-2zM19 23h1v1h-1zM21 23h1v1h-1zM25 23h1v1h-1zM28 23h1v1h-1zM30 23h1v1h-1zM32 23h5v1h-5zM39 23h2v1h-2zM4 24h1v1h-1zM6 24h1v1h-1zM10 24h1v1h-1zM14 24h3v1h-3zM18 24h8v1h-8zM27 24h4v1h-4zM33 24h6v1h-6zM4 25h2v1h-2zM9 25h1v1h-1zM12 25h5v1h-5zM19 25h9v1h-9zM35 25h1v1h-1zM39 25h1v1h-1zM4 26h2v1h-2zM7 26h1v1h-1zM9 26h3v1h-3zM14 26h1v1h-1zM16 26h1v1h-1zM18 26h1v1h-1zM21 26h4v1h-4zM26 26h2v1h-2zM31 26h1v1h-1zM33 26h2v1h-2zM39 26h2v1h-2zM8 27h2v1h-2zM12 27h1v1h-1zM15 27h1v1h-1zM17 27h1v1h-1zM22 27h1v1h-1zM24 27h2v1h-2zM27 27h2v1h-2zM33 27h3v1h-3zM4 28h2v1h-2zM9 28h2v1h-2zM12 28h1v1h-1zM16 28h1v1h-1zM20 28h5v1h-5zM26 28h1v1h-1zM32 28h3v1h-3zM36 28h4v1h-4zM4 29h3v1h-3zM8 29h1v1h-1zM11 29h4v1h-4zM16 29h4v1h-4zM22 29h2v1h-2zM26 29h1v1h-1zM28 29h1v1h-1zM32 29h1v1h-1zM35 29h1v1h-1zM37 29h2v1h-2zM4 30h1v1h-1zM6 30h2v1h-2zM10 30h1v1h-1zM13 30h1v1h-1zM18 30h1v1h-1zM20 30h1v1h-1zM23 30h4v1h-4zM29 30h3v1h-3zM34 30h3v1h-3zM38 30h3v1h-3zM4 31h1v1h-1zM6 31h1v1h-1zM9 31h1v1h-1zM13 31h2v1h-2zM17 31h2v1h-2zM20 31h1v1h-1zM24 31h2v1h-2zM28 31h1v1h-1zM32 31h2v1h-2zM35 31h3v1h-3zM4 32h1v1h-1zM7 32h1v1h-1zM10 32h1v1h-1zM13 32h3v1h-3zM17 32h1v1h-1zM20 32h2v1h-2zM23 32h1v1h-1zM28 32h3v1h-3zM32 32h7v1h-7zM40 32h1v1h-1zM12 33h1v1h-1zM16 33h1v1h-1zM20 33h1v1h-1zM23 33h2v1h-2zM26 33h3v1h-3zM31 33h2v1h-2zM36 33h1v1h-1zM39 33h1v1h-1zM4 34h7v1h-7zM13 34h1v1h-1zM15 34h1v1h-1zM17 34h2v1h-2zM22 34h1v1h-1zM24 34h3v1h-3zM29 34h2v1h-2zM32 34h1v1h-1zM34 34h1v1h-1zM36 34h2v1h-2zM39 34h2v1h-2zM4 35h1v1h-1zM10 35h1v1h-1zM13 35h1v1h-1zM15 35h1v1h-1zM17 35h2v1h-2zM24 35h1v1h-1zM30 35h1v1h-1zM32 35h1v1h-1zM36 35h1v1h-1zM39 35h2v1h-2zM4 36h1v1h-1zM6 36h3v1h-3zM10 36h1v1h-1zM12 36h1v1h-1zM14 36h2v1h-2zM17 36h1v1h-1zM20 36h4v1h-4zM25 36h1v1h-1zM28 36h9v1h-9zM38 36h1v1h-1zM40 36h1v1h-1zM4 37h1v1h-1zM6 37h3v1h-3zM10 37h1v1h-1zM12 37h1v1h-1zM16 37h2v1h-2zM19 37h1v1h-1zM22 37h1v1h-1zM24 37h3v1h-3zM30 37h1v1h-1zM32 37h1v1h-1zM34 37h4v1h-4zM4 38h1v1h-1zM6 38h3v1h-3zM10 38h1v1h-1zM12 38h2v1h-2zM15 38h1v1h-1zM20 38h1v1h-1zM22 38h4v1h-4zM27 38h2v1h-2zM30 38h2v1h-2zM33 38h1v1h-1zM35 38h1v1h-1zM40 38h1v1h-1zM4 39h1v1h-1zM10 39h1v1h-1zM13 39h4v1h-4zM21 39h1v1h-1zM25 39h1v1h-1zM27 39h1v1h-1zM31 39h2v1h-2zM34 39h1v1h-1zM36 39h1v1h-1zM40 39h1v1h-1zM4 40h7v1h-7zM14 40h3v1h-3zM18 40h6v1h-6zM25 40h1v1h-1zM27 40h1v1h-1zM29 40h2v1h-2zM34 40h7v1h-7z"/></template>
+<script src="/menu/art.js"></script>
+<script>
+(function () {
+  var A = window.FM_ART, y = A.HEAD_H, G = A.GAP, svg = '', N = 45, Q = 282;
+  function put(kind, label, more) { svg += '<g transform="translate(0 ' + y + ')">' + A.layer(kind, label) + (more || '') + '</g>'; y += A.LAYERS[kind].h + G; }
+  put('bunT', '', '<text x="200" y="95" text-anchor="middle" fill="#161616" font-size="34" letter-spacing=".6">Scan for the menu</text>' + A.HANDS);
+  put('lettuce', '');
+  svg += '<rect x="' + (200 - Q / 2) + '" y="' + y + '" width="' + Q + '" height="' + Q + '" rx="16" fill="#fff" stroke="#161616" stroke-width="5"/>' +
+    '<svg x="' + (200 - Q / 2) + '" y="' + y + '" width="' + Q + '" height="' + Q + '" viewBox="0 0 ' + N + ' ' + N + '">' + document.getElementById('qr').innerHTML + '</svg>';
+  y += Q + G + 3;
+  put('bunB', 'FatMan Burger');
+  var card = '<div class="card"><svg viewBox="0 0 400 ' + y + '">' + A.HEAD + svg + '</svg><div class="foot"><span>fatman-pos.greenwich.edu.pk/menu</span></div></div>';
+  var four = /[?&]sheet/.test(location.search), page = document.createElement('style');
+  page.textContent = '@page{size:' + (four ? '210mm 297mm' : '105mm 148mm') + ';margin:0}'; document.head.appendChild(page);
+  document.body.insertAdjacentHTML('beforeend', four ? '<div class="sheet">' + card + card + card + card + '</div>' : card);
+})();
+</script>
+</body>
+</html>
