@@ -162,11 +162,8 @@ window.WHIPPED_CONFIG = {
     {c:'Drinks', n:'Soft Drink', p:200, i:'drink-soft'},
     {c:'Drinks', n:'Water', p:100, i:'drink-water'},
     {c:'Drinks', n:'Slush', p:400, i:'drink-slush'},
-    {c:'Drinks', n:'Creamy Vanilla Shake', p:700, i:''},
-    {c:'Drinks', n:'Chocolate Shake', p:700, i:''},
-    {c:'Drinks', n:'Strawberry Shake', p:700, i:''},
     {c:'Dessert', n:'Cheesecake', p:850, i:'dessert-cheesecake'},
-    {c:'Dessert', n:'Brownie', p:500, i:'dessert-brownie'}
+    {c:'Dessert', n:'Brownie', p:550, i:'dessert-brownie'}
   ]
 };
 /* An app.js still in a browser's cache copies k into its orders, and the server refuses an order whose cost is not a number. */
