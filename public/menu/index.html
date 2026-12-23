@@ -19,21 +19,13 @@
       <span class="wordmark">FATMAN</span>
       <span class="tag">DHA Phase 6</span>
     </header>
-    <div class="scene">
-      <h1>Menu</h1>
-      <div class="boss">
-        <i></i><img class="man" src="/img/empty.png" width="480" height="480" alt="FatMan holding a tray">
-        <img class="on fries" src="/menu/food/fries-salted.webp" alt=""><img class="on cola" src="/menu/food/drink-soft.webp" alt=""><img class="on burger" src="/menu/food/og-double.webp" alt="">
-      </div>
-    </div>
-    <div class="table">
-      <p class="hint" id="hint" aria-live="polite">One second, your menu is coming.</p>
-      <button type="button" class="again" id="again" hidden>Try again</button>
-      <nav id="tiles" aria-label="Parts of the menu"></nav>
-      <p class="tax" id="tax" hidden>Prices are in PKR. Tax is added on the bill.</p>
-    </div>
+    <h1>The menu</h1>
+    <p class="hint" id="hint" aria-live="polite">One second, the burger is coming.</p>
+    <nav id="burger" aria-label="Parts of the menu"></nav>
+    <p class="tax" id="tax" hidden>Prices are in PKR. Tax is added on the bill.</p>
+    <button type="button" class="again" id="again" hidden>Try again</button>
   </section>
-  <nav class="bar" id="bar" aria-label="Jump to"></nav>
+  <nav class="bar" id="bar" aria-label="Jump to" hidden></nav>
   <div id="menu"></div>
   <footer id="end" hidden>
     <p class="bubble">Found it? Tell your waiter.</p>

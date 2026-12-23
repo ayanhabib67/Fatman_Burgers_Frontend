@@ -1,5 +1,6 @@
 /* The page behind the QR code on the tables. The menu comes from the server, so a price, a deal or an item changed there
-   is changed here too. First screen: FatMan with a full tray, and the parts of the menu on the table in front of him. */
+   is changed here too. The whole page is one burger: the drawing on top is the index, and every part of the menu below
+   starts with its own layer. */
 (function () {
 'use strict';
 var ART = window.FM_ART, esc = ART.esc;
@@ -16,8 +17,6 @@ var INSIDE = {
   'FatMan Loaded Fries': 'Beef mince, cheese sauce, jalapenos and house sauce on fries.'
 };
 var LAYOUT = { Deals: 'deals', Burgers: 'big', Chicken: 'big', 'Add-ons': 'list', Drinks: 'small' };
-/* the picture of each part on the first screen; without it, or if the item is gone, the part's first picture */
-var FACE = { Burgers: 'sp-double', Fries: 'fries-loaded', Chicken: 'chicken-strips', 'Add-ons': 'addon-bacon', Drinks: 'drink-slush', Dessert: 'dessert-brownie' };
 var NOTE = { 'Add-ons': 'Goes on any burger or chicken.' };
 
 function money(n) { return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 }); }
@@ -66,49 +65,35 @@ function dish(d, kind, i) {
   return '<li data-dish="' + id + '"' + (i % 2 ? ' class="flip"' : '') + '><span class="pic">' + pc + '</span><div class="txt"><h3>' + esc(nm[0]) + '</h3>' + (line ? '<p>' + esc(line) + '</p>' : '') + price + '</div></li>';
 }
 
-/* one part of the menu, lying on the table: its picture, its name and where its prices start. Deals show what is in one. */
-function tile(c, mine, items, i) {
-  var low = Math.min.apply(null, mine.map(function (m) { return Number(m.p) || 0; })), pics = [], deals = mine.some(function (m) { return (m.parts || []).length; });
-  if (deals) {
-    mine.forEach(function (m) {
-      var got = (m.parts || []).map(function (p) { return items.filter(function (x) { return x.c === p.c && x.n === p.n && CUT.indexOf(x.i) >= 0; })[0]; }).filter(Boolean).slice(0, 3);
-      if (got.length > pics.length) pics = got;
-    });
-  } else pics = [mine.filter(function (m) { return m.i && m.i === FACE[c]; })[0] || mine.filter(pic)[0]].filter(Boolean);
-  var art = pics.map(function (m) { return pic(m).replace(' loading="lazy"', ''); }).join('');
-  if (deals) art = '<span>' + art + '</span>';
-  return '<a href="#' + slug(c) + '" data-to="' + slug(c) + '" style="--i:' + i + '"' + (deals ? ' class="wide"' : '') + '>' + art + '<b>' + esc(c) + '</b><small>' + (mine.length > 1 ? 'from ' : '') + money(low) + '</small></a>';
-}
-
 var spots = [], bigOnes = {};
 function draw(items) {
   var cats = [];
   items.forEach(function (m) { if (m && m.n && m.c && cats.indexOf(m.c) < 0) cats.push(m.c); });
-  var kinds = ART.kinds(cats), tiles = '', bar = '', html = '';
+  var kinds = ART.kinds(cats), y = ART.HEAD_H, svg = '', bar = '', html = '';
   cats.forEach(function (c, i) {
     var L = ART.LAYERS[kinds[i]], id = slug(c), mine = items.filter(function (m) { return m.c === c; });
     var kind = LAYOUT[c] || 'pair', list = dishes(mine);
-    tiles += tile(c, mine, items, i);
+    svg += '<a href="#' + id + '" data-to="' + id + '" style="--i:' + i + ';--up:' + (-(i * (ART.GAP + 4))) + 'px"><g transform="translate(0 ' + y + ')">' + ART.layer(kinds[i], c) + (i ? '' : ART.HANDS) + '</g></a>';
+    y += L.h + ART.GAP;
     bar += '<a href="#' + id + '" data-to="' + id + '">' + esc(c) + '</a>';
     list.forEach(function (d) { if (d.sizes.length > 1) bigOnes[slug(c + ' ' + d.n)] = d; });
     html += '<section class="part" id="' + id + '"><h2><span>' + esc(c) + '</span><svg viewBox="0 -4 400 ' + (L.h + 6) + '" aria-hidden="true">' + ART.layer(kinds[i], c) + '</svg></h2>' +
       (NOTE[c] ? '<p class="note">' + NOTE[c] + '</p>' : '') + '<ul class="' + kind + '">' + list.map(function (d, j) { return dish(d, kind, j); }).join('') + '</ul></section>';
   });
-  $('tiles').innerHTML = tiles;
-  $('top').classList.add('ready');
+  $('burger').innerHTML = '<svg viewBox="0 0 400 ' + y + '"><g class="head">' + ART.HEAD + '</g>' + svg + '</svg>';
   $('bar').innerHTML = '<div><a href="#top" data-to="top" class="up" aria-label="Back to the top"><svg viewBox="0 0 34 30" aria-hidden="true"><path fill="#F7C246" d="M3 13Q3 2 17 2T31 13Z"/><path fill="#4A2A1C" d="M2 16H32V20H2Z"/><path fill="#F7C246" d="M3 23H31V25Q31 28 27 28H7Q3 28 3 25Z"/></svg></a>' + bar + '</div>';
   $('menu').innerHTML = html;
-  $('hint').hidden = $('again').hidden = true;
-  $('tax').hidden = $('end').hidden = false;
+  $('hint').textContent = 'Tap a layer to jump to it.';
+  ['tax', 'bar', 'end'].forEach(function (id) { $(id).hidden = false; });
+  $('again').hidden = true;
   spots = [].slice.call(document.querySelectorAll('.part'));
   if (location.hash && $(location.hash.slice(1))) $(location.hash.slice(1)).scrollIntoView();
   spy();
 }
-/* the bar shows where in the menu the customer is */
+/* the bar shows where in the burger the customer is */
 var now = '';
 function spy() {
   var id = 'top', line = window.innerHeight * .35;
-  $('bar').classList.toggle('show', spots.length > 0 && $('top').getBoundingClientRect().bottom < 60);
   spots.forEach(function (s) { if (s.getBoundingClientRect().top < line) id = s.id; });
   if (id === now) return; now = id;
   [].forEach.call($('bar').querySelectorAll('a'), function (a) {
@@ -124,8 +109,8 @@ document.addEventListener('click', function (e) {
   var a = e.target.closest('a[data-to]'), to = a && $(a.dataset.to); if (!to) return;
   e.preventDefault();
   var go = function () { to.scrollIntoView({ behavior: still.matches ? 'auto' : 'smooth' }); history.replaceState(null, '', a.dataset.to === 'top' ? location.pathname + location.search : '#' + a.dataset.to); };
-  if (!$('tiles').contains(a) || still.matches) { go(); return; }
-  a.classList.add('go'); setTimeout(go, 190); setTimeout(function () { a.classList.remove('go'); }, 700);
+  var b = $('burger'); if (!b.contains(a) || still.matches) { go(); return; }
+  b.classList.add('smash'); setTimeout(go, 230); setTimeout(function () { b.classList.remove('smash'); }, 900);
 });
 document.addEventListener('change', function (e) {
   var li = e.target.closest('[data-dish]'), d = li && bigOnes[li.dataset.dish]; if (!d) return;
@@ -134,7 +119,7 @@ document.addEventListener('change', function (e) {
 });
 /* a cut-out that is missing: the plain photo in a frame */
 document.addEventListener('error', function (e) {
-  var t = e.target; if (t.tagName !== 'IMG' || !t.closest('#menu,#tiles')) return;
+  var t = e.target; if (t.tagName !== 'IMG' || !t.closest('#menu')) return;
   if (t.dataset.plain) { t.src = t.dataset.plain; delete t.dataset.plain; t.className = 'framed'; } else t.remove();
 }, true);
 
@@ -143,8 +128,8 @@ function load() {
   fetch('/api/v1/menu/table', { headers: { Accept: 'application/json' } })
     .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
     .then(function (d) { if (!d.items || !d.items.length) throw 0; draw(d.items); })
-    .catch(function () { if (spots.length) return; $('hint').hidden = false; $('hint').textContent = 'The menu did not load. Check your internet, or ask your waiter for it.'; $('again').hidden = false; });
+    .catch(function () { if (spots.length) return; $('hint').textContent = 'The menu did not load. Check your internet, or ask your waiter for it.'; $('again').hidden = false; });
 }
-$('again').addEventListener('click', function () { $('hint').textContent = 'One second, your menu is coming.'; load(); });
+$('again').addEventListener('click', function () { $('hint').textContent = 'One second, the burger is coming.'; load(); });
 load();
 })();
