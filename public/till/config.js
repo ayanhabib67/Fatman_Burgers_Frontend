@@ -6,14 +6,28 @@
    ============================================================ */
 window.WHIPPED_CONFIG = {
 
-  VERSION: 'v24-fatman-24',
+  VERSION: 'v24-fatman-25',
   /* Owner's 15 Oct 2026 choice for counts, waste and received stock. */
   COUNT_AS: {202: {kind: 'decimal', label: 'kg'},
              203: {kind: 'packs+loose', per: 24, packs: 'Sealed packs (24)', loose: 'Loose slices in the open pack'},
              201: {kind: 'packs', per: 2, packs: 'Packets (2 buns)'}},
   /* ---- Stock in by weight (18 Dec 2026) ----
-     What the counter weighs on the stock scale when it arrives, by stock item id. Only items kept in g or kg. */
+     What the counter weighs on the stock scale when it arrives, by stock item id. Only items kept in g or kg. The counter
+     cannot type these weights; everything else is typed, and the owner may type any of them. */
   WEIGH: { meat: [202], veg: [209, 205, 241, 239, 206, 207, 217, 240] },
+
+  /* ---- Inventory (25 Dec 2026) ----
+     The kinds of stock, in the order they are listed, and the stock item ids that start out in each. An item's own
+     kind, chosen when it is added or edited, comes first; anything in no list is under the last one. */
+  STOCK_KINDS: [
+    { k: 'meat', l: 'Meat', ids: [202, 213, 218] },
+    { k: 'veg', l: 'Vegetables', ids: [205, 206, 207, 209, 217, 239, 240, 241] },
+    { k: 'dairy', l: 'Buns & dairy', ids: [201, 203, 224, 225] },
+    { k: 'sauce', l: 'Sauces & spices', ids: [204, 208, 210, 214, 215, 216, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238] },
+    { k: 'drink', l: 'Drinks & dessert', ids: [219, 220, 221, 222, 223, 274, 275, 276, 277, 278, 279] },
+    { k: 'pack', l: 'Packaging', ids: [211, 212, 242, 243, 244, 245, 246, 247, 250, 251, 270, 271, 272, 273] },
+    { k: 'shop', l: 'Cleaning & shop', ids: [] }
+  ],
 
   /* ---- Which shop this till belongs to ----
      The database keeps each outlet's orders, PINs and devices apart. */
@@ -63,10 +77,11 @@ window.WHIPPED_CONFIG = {
   /* A kitchen slip prints with every new order: number, time, items large, no prices. */
   KITCHEN_SLIP: true,
 
-  /* Expenses and the drawer (22 Dec 2026). false: an expense is only recorded; the cash that should be in the drawer does
-     not go down. Cash really taken from the drawer goes in at Close the day, Cash taken out. true: every expense logged at
-     the counter comes off the drawer, as before. Each expense keeps the rule it was saved under, so past days do not change. */
-  EXPENSES_FROM_TILL: false,
+  /* Expenses and the drawer (22 Dec 2026, on again 25 Dec 2026). true: daily buys and expenses logged at the counter come
+     off the drawer; each form has a "Paid with cash from the till" tick, on at the counter, for the odd bill paid some other
+     way. false: an expense is only recorded and the drawer does not go down. Each expense keeps the rule it was saved
+     under, so past days do not change. */
+  EXPENSES_FROM_TILL: true,
 
   /* A waiter's order (18 Dec 2026): the till rings its bell, but prints the customer's slip only when the counter
      taps Print slip in Orders. The kitchen's slip still goes to the kitchen printer by itself. true: the till prints it at once. */

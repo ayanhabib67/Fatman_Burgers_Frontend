@@ -917,7 +917,7 @@ function measureTop() {
 var lastFocus = null;
 function openModal(html, cardClass) {
   lastFocus = document.activeElement;
-  $('modalCard').classList.remove('chg-wide', 'disc-modal', 'paid-modal', 'remake-modal', 'deal-modal');
+  $('modalCard').classList.remove('chg-wide', 'disc-modal', 'paid-modal', 'remake-modal', 'deal-modal', 'iv-wide');
   if (cardClass) $('modalCard').classList.add(cardClass);
   $('modalCard').innerHTML = html;
   $('modal').classList.remove('hidden');
@@ -930,7 +930,7 @@ function closeModal() {
   if (chg) { chg.pendingCancel = null; chg.cancelPick = ''; }
   paidAsk = null;
   $('modal').classList.add('hidden'); $('modalCard').innerHTML = '';
-  $('modalCard').classList.remove('chg-wide', 'disc-modal', 'paid-modal', 'remake-modal', 'deal-modal');
+  $('modalCard').classList.remove('chg-wide', 'disc-modal', 'paid-modal', 'remake-modal', 'deal-modal', 'iv-wide');
   document.body.classList.remove('modal-open');
   if (lastFocus && lastFocus.focus) lastFocus.focus();
 }
@@ -1369,12 +1369,15 @@ var RULES = {
     ['counter.till.cash', 'move-add move-del', ''],
     ['counter.till.sign', 'sign-ask sign-now', '#signCardB'],
     ['counter.till.count', 'count-ask count-save vdel-ask', ''],
-    ['counter.till.waste', 'waste-ask waste-save', ''],
+    ['counter.till.waste', 'waste-ask use-ask waste-save', ''],
     ['counter.till.outs', 'outs-ask outs-apply', ''],
     ['counter.till.count counter.till.waste counter.till.outs', '', '#stockCardB'],
     ['counter.till.printer', 'station-on bell-test lan-check lan-test lan-toggle', '#kpCard,#bellCard'],
-    ['counter.stock.weigh', 'wgh-pick wgh-clear wgh-connect wgh-forget', '#tabStock .wgh-grid,#wghListH,#wghList'],
+    ['counter.stock.weigh counter.stock.expense', 'wgh-pick wgh-clear iv-in', '#stockInGrid'],
+    ['counter.stock.weigh', 'wgh-connect wgh-forget', '#wghScale'],
     ['counter.stock.expense', '', '#bExpBox'],
+    ['counter.advance.give', 'adv-give adv-amt adv-del adv-del-go', ''],
+    ['counter.sheraz.give', 'sir-give sir-amt', ''],
     ['counter.credit.settle', 'credit-settle credit-settle-go', '']
   ],
   waiter: [
@@ -1398,12 +1401,15 @@ var RULES = {
     ['pos.credit.pin', 'credit-pin-save', '#crPinBox'],
     ['pos.days.close', 'close-day set-opening', ''],
     ['pos.days.cash', 'move-add move-del', ''],
+    ['pos.advance.remove', 'adv-del adv-del-go', ''],
     ['pos.days.sign', 'sign-ask sign-now', ''],
     ['pos.deals.edit', 'deal-edit deal-save deal-part-add deal-part-del deal-photo-del', ''],
     ['pos.deals.onoff', 'deal-onoff', ''],
     ['pos.stock.count', 'count-ask count-save', ''],
-    ['pos.stock.waste', 'waste-ask waste-save', ''],
-    ['pos.stock.items', 'stock-edit stock-save stock-del stock-apply vendor-edit vendor-save vendor-del vitem-edit vitem-save vitem-del vdel-ask vret-ask vmove-save vsettle', ''],
+    ['pos.stock.receive pos.today.expense', 'wgh-pick wgh-clear iv-in iv-price iv-price-save', '#stockInGrid'],
+    ['pos.stock.waste', 'waste-ask use-ask waste-save', ''],
+    ['pos.stock.count pos.stock.waste pos.stock.receive', 'iv-del iv-del-go', ''],
+    ['pos.stock.items', 'stock-edit stock-save stock-del iv-lows iv-lows-save iv-useprice stock-apply vendor-edit vendor-save vendor-del vitem-edit vitem-save vitem-del vdel-ask vret-ask vmove-save vsettle', ''],
     ['pos.stock.recipes', 'rc-ask rc-add rc-del rc-save stock-apply', ''],
     ['pos.stock.outs', 'outs-ask outs-apply', ''],
     ['pos.gas', '', '#gasPillO'],
@@ -3594,11 +3600,14 @@ function dayFigures(iso) {
   f.expenses = liveExpenses().filter(function (e) { return e.iso === iso; });
   f.exTill = sumOf(f.expenses, function (e) { return e.till !== false ? e.amount : 0; });
   f.moves = more.moves.filter(function (m) { return !m.deleted && m.iso === iso; });
-  f.out = sumOf(f.moves, function (m) { return m.amount < 0 ? -m.amount : 0; });
+  /* advances to staff (adv) and money for Sheraz (sir) are cash taken out too, each kept on its own line (25 Dec 2026) */
+  f.adv = sumOf(f.moves, function (m) { return m.adv && m.amount < 0 ? -m.amount : 0; });
+  f.sir = sumOf(f.moves, function (m) { return m.sir && !m.adv && m.amount < 0 ? -m.amount : 0; });
+  f.out = sumOf(f.moves, function (m) { return m.amount < 0 && !m.adv && !m.sir ? -m.amount : 0; });
   f.put = sumOf(f.moves, function (m) { return m.amount > 0 ? m.amount : 0; });
   f.rec = dayRec(iso); f.prev = prevClose(iso);
   f.opening = f.rec && f.rec.opening != null ? num(f.rec.opening) : (f.prev ? num(f.prev.counted) : 0);
-  f.expected = f.opening + f.cashIn - f.exTill - f.out + f.put;
+  f.expected = f.opening + f.cashIn - f.exTill - f.out - f.adv - f.sir + f.put;
   return f;
 }
 function saveDay(iso, patch) {
@@ -3619,6 +3628,8 @@ function dayReport(iso) {
     'Cash In Hand ' + rs(Math.max(0, f.by.Cash - f.exTill)), 'Yesterday Cash ' + rs(f.opening)];
   if (f.late) L.push('Old Unpaid Received ' + rs(f.late));
   if (f.out) L.push('Cash Taken Out ' + rs(f.out));
+  if (f.adv) L.push('Advance ' + rs(f.adv));
+  if (f.sir) L.push('Sheraz ' + rs(f.sir));
   if (f.put) L.push('Cash Put In ' + rs(f.put));
   L.push('Total Cash In Hand ' + rs(f.expected));
   if (f.rec && f.rec.counted != null) {
@@ -3887,7 +3898,7 @@ function renderCloseCard(elId) {
   if (blind) h += '<p class="hint">Count the drawer and type the total. The till shows what it expected once the day is closed.</p>';
   else h += closeLine('Opening cash' + (f.prev && !(rec && rec.opening != null) ? ', counted ' + esc(dayText(f.prev)) : ''), f.opening) +
     closeLine('Cash taken in today', f.cashIn, '+') + (EXP_FROM_TILL || f.exTill ? closeLine('Expenses paid from the till', f.exTill, '\u2212') : '') +
-    (f.out ? closeLine('Cash taken out', f.out, '\u2212') : '') + (f.put ? closeLine('Cash put in', f.put, '+') : '') +
+    (f.out ? closeLine('Cash taken out', f.out, '\u2212') : '') + (f.adv ? closeLine('Advances to staff', f.adv, '\u2212') : '') + (f.sir ? closeLine('Given to Sheraz', f.sir, '\u2212') : '') + (f.put ? closeLine('Cash put in', f.put, '+') : '') +
     closeLine('Should be in the drawer', f.expected, '', true);
 
   if (CFG.CARD_AT_CLOSE && mayClose) {
@@ -3932,7 +3943,7 @@ function renderCloseCard(elId) {
   f.moves.forEach(function (m) {
     h += '<div class="row"><div class="row-main"><h3>' + esc(m.reason || (m.amount < 0 ? 'Cash taken out' : 'Cash put in')) + '</h3><p>' + esc(m.by || '') + ' at ' + esc(shortTime(m)) + '</p></div>' +
       '<div class="row-side"><span class="row-amt">' + (m.amount < 0 ? '\u2212' : '+') + n0(Math.abs(m.amount)) + '</span>' +
-      '<button type="button" class="btn sm danger" data-act="move-del" data-id="' + num(m.id) + '">Remove</button></div></div>';
+      (m.adv || m.sir ? '' : '<button type="button" class="btn sm danger" data-act="move-del" data-id="' + num(m.id) + '">Remove</button>') + '</div></div>';   /* an advance is removed on its own page */
   });
   el.innerHTML = h + '</details>';
 }
@@ -3975,7 +3986,8 @@ function countText(sid, v) {
   v = num(v);
   if (mode.kind === 'decimal') return String(Math.round(v * 1000000) / 1000000) + ' ' + mode.label;
   var sign = v < 0 ? '−' : '', a = Math.abs(v), packs = Math.floor(a / mode.per), loose = Math.round((a - packs * mode.per) * 1000000) / 1000000;
-  return sign + packs + (mode.kind === 'packs' ? (packs === 1 ? ' packet' : ' packets') : (packs === 1 ? ' pack' : ' packs')) + (loose ? ' + ' + loose + (mode.kind === 'packs' ? (loose === 1 ? ' bun' : ' buns') : (loose === 1 ? ' slice' : ' slices')) : '');
+  var some = loose + (mode.kind === 'packs' ? (loose === 1 ? ' bun' : ' buns') : (loose === 1 ? ' slice' : ' slices'));
+  return sign + (loose && !packs ? some : packs + (mode.kind === 'packs' ? (packs === 1 ? ' packet' : ' packets') : (packs === 1 ? ' pack' : ' packs')) + (loose ? ' + ' + some : ''));
 }
 function countInputs(it, id, attrs) {
   var mode = countMode(it.id);
@@ -4045,13 +4057,6 @@ function stockRecipe(r) {
 }
 function stockDetailsDiffer(a, b) {
   return ['i', 'pl', 'w'].some(function (k) { return a[k] !== b[k]; });
-}
-function stockPhoto(it) {
-  var i = stockImg(it);
-  return i ? '<img class="stock-thumb" src="/img/' + esc(i) + '.jpg" loading="lazy" alt="">' : '';
-}
-function stockPackLabel(it) {
-  return it.pl ? '<small class="muted" style="display:block">' + esc(it.pl) + '</small>' : '';
 }
 function stockRevisionDiff() {
   var rev = stockRevision(), d = { prices: 0, added: 0, recipes: 0, details: 0, warnings: [] };
@@ -4136,70 +4141,63 @@ function orderMs(o) {
   }
   return new Date(y, m - 1, d + (h < DAY_CUTOFF_HOUR ? 1 : 0), h, min).getTime();
 }
-/* For each stock item: the last count, what arrived since, what was wasted, and what the recipes say was used. */
+/* What one order took off the shelf, by the recipes: fn(stock item id, how much), once per recipe line. */
+function orderUses(o, fn) {
+  (o.items || []).forEach(function (line) {
+    if (isCancel(line)) return;   /* a cancelled line on an adjustment: the original order already drew the stock */
+    var rs = [[recipeOf(line.c, line.n), 1]];   /* [recipe, how many per line unit] */
+    if (hasParts(line)) line.parts.forEach(function (p) { rs.push([recipeOf(p.c, p.n), p.q]); });   /* a deal draws what is in it */
+    if (hasMods(line)) line.mods.forEach(function (m) { rs.push([recipeOf(CFG.ADDON_CAT || 'Add-ons', m.n), 1]); });
+    rs.forEach(function (x) {
+      if (x[0]) (x[0].lines || []).forEach(function (l) { fn(num(l.s), num(l.q) * x[1] * line.q); });
+    });
+  });
+}
+/* For each stock item: the last count, what came in since (bought, or made here), what was used or wasted without a sale,
+   and what the recipes say was sold. An item never counted starts from the first time some of it came in; b.est says so. */
 function stockState() {
   var by = {}, weekAgo = isoOf(new Date(bizDate().getTime() - 7 * 86400000));
-  var items = liveStock();
+  var items = liveStock(), ins = liveExpenses().filter(function (e) { return num(e.s) && num(e.q) > 0; }), moves = more.stockmoves.filter(function (m) { return !m.deleted; });
   items.forEach(function (it) {
     var c = lastCount(it.id);
-    by[it.id] = { item: it, count: c, since: c ? c.id : Infinity, inn: 0, waste: 0, used: 0, week: 0 };
+    by[it.id] = { item: it, count: c, since: c ? c.id : Infinity, est: false, inn: 0, waste: 0, out: 0, used: 0, week: 0 };
   });
-  liveExpenses().forEach(function (e) { var b = by[num(e.s)]; if (b && e.id > b.since) b.inn += num(e.q); });
-  more.stockmoves.forEach(function (m) {
+  function first(b, id) { if (b && !b.count && id - 1 < b.since) { b.since = id - 1; b.est = true; } }
+  ins.forEach(function (e) { first(by[num(e.s)], e.id); });
+  moves.forEach(function (m) { if (m.kind === 'in') first(by[m.s], m.id); });
+  ins.forEach(function (e) { var b = by[num(e.s)]; if (b && e.id > b.since) b.inn += num(e.q); });
+  moves.forEach(function (m) {
     var b = by[m.s];
-    if (b && !m.deleted && m.kind === 'waste' && m.id > b.since) b.waste += Math.abs(num(m.q));
+    if (!b || !(m.id > b.since)) return;
+    if (m.kind === 'waste') b.waste += Math.abs(num(m.q));
+    else if (m.kind === 'use') b.out += Math.abs(num(m.q));
+    else if (m.kind === 'in') b.inn += num(m.q);
   });
   orders.forEach(function (o) {
     var ms = orderMs(o);
-    o.items.forEach(function (line) {
-      if (isCancel(line)) return;   /* a cancelled line on an adjustment: the original order already drew the stock */
-      var rs = [[recipeOf(line.c, line.n), 1]];   /* [recipe, how many per line unit] */
-      if (hasParts(line)) line.parts.forEach(function (p) { rs.push([recipeOf(p.c, p.n), p.q]); });   /* a deal draws what is in it */
-      if (hasMods(line)) line.mods.forEach(function (m) { rs.push([recipeOf(CFG.ADDON_CAT || 'Add-ons', m.n), 1]); });
-      rs.forEach(function (x) {
-        var r = x[0], per = x[1] * line.q;
-        if (!r) return;
-        (r.lines || []).forEach(function (l) {
-          var b = by[num(l.s)];
-          if (!b) return;
-          if (ms > b.since) b.used += num(l.q) * per;
-          if (o.iso >= weekAgo) b.week += num(l.q) * per;
-        });
-      });
+    orderUses(o, function (sid, q) {
+      var b = by[sid];
+      if (!b) return;
+      if (ms > b.since) b.used += q;
+      if (o.iso >= weekAgo) b.week += q;
     });
   });
   return items.map(function (it) {
     var b = by[it.id];
-    b.onHand = b.count ? num(b.count.q) + b.inn - b.waste - b.used : null;
+    b.onHand = b.count || b.est ? (b.count ? num(b.count.q) : 0) + b.inn - b.waste - b.out - b.used : null;
+    if (b.est && b.onHand < 0) b.onHand = null;   /* there was some before the first delivery: only a count can tell */
     b.daysLeft = b.onHand != null && b.week > 0 ? b.onHand / (b.week / 7) : null;
     b.stale = !!(b.count && b.count.iso < minDay());
-    b.low = b.onHand != null && ((num(it.low) > 0 && b.onHand <= num(it.low)) || (b.daysLeft != null && b.daysLeft < 2));
+    b.low = b.onHand != null && ((num(it.low) > 0 && b.onHand <= num(it.low)) || (!b.est && b.daysLeft != null && b.daysLeft < 2));
     return b;
   });
 }
+/* The Inventory page: stock.js draws it; the count checks and the recipes are drawn here. */
 function renderStock() {
-  var st = stockState(), h = '', value = 0, low = 0, uncounted = 0, i;
-  st.forEach(function (b) {
-    var it = b.item;
-    if (b.onHand == null) uncounted++; else value += Math.max(0, b.onHand) * unitCost(it);
-    if (b.low) low++;
-    h += '<div class="row' + (b.low ? ' unpaid' : '') + '">' + stockPhoto(it) + '<div class="row-main"><h3>' + esc(it.name) +
-      (b.onHand == null ? ' <span class="badge Unpaid">not counted yet</span>' : b.stale ? ' <span class="badge Unpaid">count again</span>' : b.low ? ' <span class="badge Unpaid">running low</span>' : '') + '</h3>' + stockPackLabel(it) + '<p>' +
-      (b.onHand == null ? 'Count it once and the till keeps track from there. A pack is ' + countText(it.id, it.pack) + ' for ' + n0(it.cost) + '.'
-        : 'Counted ' + countText(it.id, b.count.q) + ' ' + esc(dayText(b.count)) + (b.inn ? ', ' + countText(it.id, b.inn) + ' arrived' : '') + ', recipes used ' + countText(it.id, b.used) +
-          (b.waste ? ', ' + countText(it.id, b.waste) + ' wasted' : '') +
-          (b.daysLeft != null ? '. About ' + (b.daysLeft < 1 ? 'less than a day' : Math.floor(b.daysLeft) + (Math.floor(b.daysLeft) === 1 ? ' day' : ' days')) + ' left at this week\'s pace.' : '.')) + '</p></div>' +
-      '<div class="row-side"><span class="row-amt">' + (b.onHand == null ? '—' : countText(it.id, b.onHand)) + '</span>' +
-      '<button type="button" class="btn sm secondary" data-act="stock-edit" data-id="' + num(it.id) + '">Edit</button></div></div>';
-  });
-  $('stockList').innerHTML = stockRevisionBanner() + (h || none('No stock items yet. Add one above.'));
-  setNum('stockValue', value);
-  $('stockNote').textContent = !st.length ? '' : uncounted === st.length ? 'Nothing is counted yet. Tap Count the stock to start.'
-    : (low ? low + (low === 1 ? ' item is' : ' items are') + ' running low. ' : 'Nothing is running low. ') + (uncounted ? uncounted + ' not counted yet.' : '');
-  $('oTabLow').textContent = low; $('oTabLow').classList.toggle('hidden', !low);
-
+  if (window.FATMAN_STOCK) window.FATMAN_STOCK.owner();
+  $('stockRev').innerHTML = stockRevisionBanner();
+  var h = '', i;
   var checks = more.stockmoves.filter(function (m) { return !m.deleted && m.kind === 'count' && m.exp != null; }).sort(function (a, b) { return b.id - a.id; }).slice(0, 30);
-  h = '';
   checks.forEach(function (m) {
     var it = stockById(m.s); if (!it) return;
     var gap = num(m.q) - num(m.exp), worth = Math.abs(gap) * unitCost(it), small = Math.abs(gap) <= Math.max(num(m.exp) * 0.03, 0.5);
@@ -4209,7 +4207,7 @@ function renderStock() {
       (small && gap !== 0 ? '. Within 3%, which is normal for weighing.' : '') + '</p></div>' +
       '<div class="row-side"><span class="row-amt">' + (gap === 0 ? '' : (gap < 0 ? '\u2212' : '+') + n0(worth)) + '</span></div></div>';
   });
-  $('stockChecks').innerHTML = h || none('No checks yet. The first count sets the starting point; the second count is the first check.');
+  $('stockChecks').innerHTML = h || none('No checks yet. The first count sets the starting point, the second one is the first check.');
 
   var have = 0, off = 0, menu = 0;
   h = '';
@@ -4241,88 +4239,8 @@ function renderStock() {
   $('recipeList').innerHTML = h;
   $('recipeNote').textContent = have + ' of ' + menu + ' ' + BRAND.things + ' have a recipe.' + (off ? ' For ' + off + ' of them the recipe cost is more than 10% away from the cost the till uses for profit.' : '');
 }
-function askCount() {
-  var st = stockState();
-  if (!st.length) { toast('Add a stock item first'); return; }
-  openModal('<h2 id="modalTitle">Count the stock</h2><p>Weigh or count what is on the shelf now. Leave a box empty to skip that item.</p>' +
-    '<div class="count-list" id="countList">' + st.map(function (b) {
-      var it = b.item;
-      if (!countMode(it.id)) return '<label><span>' + stockPhoto(it) + esc(it.name) + stockPackLabel(it) + '<small>in ' + esc(it.unit) + (b.onHand != null ? ', should be about ' + qty(b.onHand, it.unit) : ', first count') + '</small></span>' +
-        countInputs(it, '', 'data-id="' + num(it.id) + '" data-exp="' + (b.onHand == null ? '' : Math.round(b.onHand * 10) / 10) + '"') + '</label>';
-      return '<div><span>' + stockPhoto(it) + esc(it.name) + stockPackLabel(it) + '<small>' + (b.onHand != null ? 'should be about ' + countText(it.id, b.onHand) : 'first count') + '</small></span>' +
-        countInputs(it, '', 'data-id="' + num(it.id) + '" data-exp="' + (b.onHand == null ? '' : b.onHand) + '"') + '</div>';
-    }).join('') + '</div>' +
-    '<div class="modal-actions"><button type="button" class="btn secondary" data-act="close-modal">Cancel</button>' +
-    '<button type="button" class="btn primary" data-act="count-save">Save the count</button></div>');
-}
-function saveCount() {
-  var n = 0, worst = null;
-  var entries = [], invalid = false;
-  [].forEach.call($('countList').querySelectorAll('input[data-id]'), function (box) {
-    var it = stockById(+box.getAttribute('data-id'));
-    if (!it) return;
-    var result = readCountQuantity(it, box, countMode(it.id) && countMode(it.id).kind === 'packs+loose' ? box.parentNode.parentNode.querySelector('[data-loose]') : null);
-    if (!result) invalid = true;
-    else if (!result.skip) entries.push({ box: box, it: it, q: result.q });
-  });
-  if (invalid) return;
-  entries.forEach(function (entry) {
-    var box = entry.box, it = entry.it, v = entry.q;
-    var m = { id: newId(), iso: isoNow(), s: it.id, q: v, kind: 'count', by: whoName(), time: timeNow(), u: nowMs() };
-    if (box.getAttribute('data-exp') !== '') {
-      m.exp = num(box.getAttribute('data-exp'));
-      var worth = Math.abs(v - m.exp) * unitCost(it);
-      if (!worst || worth > worst.worth) worst = { worth: worth, it: it, gap: v - m.exp };
-    }
-    more.stockmoves.push(m);
-    if (BACKEND) outbox['stockmoves:' + m.id] = tagNow();
-    n++;
-  });
-  closeModal();
-  if (!n) { toast('Nothing was typed in'); return; }
-  commit(); refreshAll();
-  toast(n + (n === 1 ? ' item' : ' items') + ' counted.' + (worst && worst.worth >= 1 ? ' Biggest gap: ' + worst.it.name + ' ' + (worst.gap < 0 ? 'short ' : 'over ') + countText(worst.it.id, Math.abs(worst.gap)) + '.' : ''));
-}
 function stockOptions(sel) {
   return liveStock().map(function (it) { return '<option value="' + num(it.id) + '"' + (it.id === sel ? ' selected' : '') + '>' + esc(it.name) + ' (' + esc(it.unit) + ')</option>'; }).join('');
-}
-function askWaste() {
-  if (!liveStock().length) { toast('Add a stock item first'); return; }
-  openModal('<h2 id="modalTitle">Record waste</h2><p>Spilled, expired, or made wrong and thrown away.</p>' +
-    '<label for="wsItem">What</label><select id="wsItem">' + stockOptions(0) + '</select>' +
-    '<label for="wsQty">How much, in its unit</label><input type="number" id="wsQty" inputmode="decimal" min="0" placeholder="0">' +
-    '<label for="wsWhy">Why</label><input type="text" id="wsWhy" maxlength="60" placeholder="Dropped a carton, past its date">' +
-    '<div class="modal-actions"><button type="button" class="btn secondary" data-act="close-modal">Cancel</button>' +
-    '<button type="button" class="btn primary" data-act="waste-save">Record waste</button></div>');
-  var select = $('wsItem');
-  select.addEventListener('change', function () { configureQuantity(stockById(num(select.value)), 'wsQty'); });
-  configureQuantity(stockById(num(select.value)), 'wsQty');
-}
-function askStockItem(id) {
-  var it = stockById(id) || { id: 0, name: '', unit: 'g', pack: '', cost: '', low: '' };
-  openModal('<h2 id="modalTitle">' + (it.id ? 'Edit ' + esc(it.name) : 'Add a stock item') + '</h2>' +
-    '<label for="siName">Name</label><input type="text" id="siName" maxlength="40" value="' + esc(it.name) + '" placeholder="Matcha powder">' +
-    '<label for="siUnit">Measured in</label><select id="siUnit">' + [['g', 'grams'], ['kg', 'kilograms'], ['ml', 'millilitres'], ['pcs', 'pieces'], ['bottle', 'bottles']].map(function (u) {
-      return '<option value="' + u[0] + '"' + (it.unit === u[0] ? ' selected' : '') + '>' + u[1] + '</option>'; }).join('') + '</select>' +
-    '<div class="split"><div><label for="siPack">Pack size</label><input type="number" id="siPack" inputmode="decimal" min="0" value="' + esc(it.pack) + '" placeholder="1000"></div>' +
-    '<div><label for="siCost">A pack costs, PKR</label><input type="number" id="siCost" inputmode="decimal" min="0" value="' + esc(it.cost) + '" placeholder="0"></div></div>' +
-    '<label for="siPL">Pack label</label><input type="text" id="siPL" maxlength="30" value="' + esc(it.pl || '') + '">' +
-    '<label for="siW">One piece weighs, grams</label><input type="number" id="siW" min="0" step="any" inputmode="decimal" value="' + (num(it.w) || '') + '">' +
-    '<label for="siLow">Warn me when it falls to (optional)</label><input type="number" id="siLow" inputmode="decimal" min="0" value="' + (num(it.low) || '') + '" placeholder="0">' +
-    '<div class="modal-actions">' + (it.id ? '<button type="button" class="btn danger" data-act="stock-del" data-id="' + num(it.id) + '">Remove</button>' : '<button type="button" class="btn secondary" data-act="close-modal">Cancel</button>') +
-    '<button type="button" class="btn primary" data-act="stock-save" data-id="' + num(it.id) + '">Save</button></div>');
-}
-function saveStockItem(id) {
-  var name = $('siName').value.trim(), pack = parseFloat($('siPack').value), cost = parseFloat($('siCost').value);
-  if (!name || !(pack > 0) || isNaN(cost) || cost < 0) { toast('Fill in the name, the pack size and what a pack costs'); return; }
-  var weight = $('siW').value.trim();
-  if (weight && (!isFinite(Number(weight)) || !(Number(weight) > 0))) { toast('Enter a positive piece weight or leave it blank'); return; }
-  var it = stockById(id);
-  if (!it) { it = { id: newId(), u: 0 }; more.stock.push(it); }
-  it.name = txt(name, 40); it.unit = $('siUnit').value; it.pack = pack; it.cost = cost; it.low = num($('siLow').value);
-  it.pl = txt($('siPL').value, 30);
-  if (weight) it.w = Number(weight); else delete it.w;
-  stamp(it); commit('stock', it.id); closeModal(); refreshAll(); toast(it.name + ' saved');
 }
 function drawRecipe() {
   openModal('<h2 id="modalTitle">Recipe: ' + esc(rcEdit.key.split('|').reverse().join(', ')) + '</h2><p>What goes into one glass.</p><div id="rcLines">' +
@@ -4362,8 +4280,10 @@ function showOTab(t) {
   $('ownerScreen').setAttribute('data-otab', t);
   [].forEach.call($('oTabs').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-otab') === t); });
   if (t === 'pass') renderPass(); if (t === 'settings') { renderStaff(); loadLog(); loadWaiterPins(); renderKitchenOwner(); } if (t === 'deals') loadDeals(); if (t === 'gas' && window.FATMAN_GAS) window.FATMAN_GAS.tab(); if (t === 'reviews' && window.FATMAN_REVIEWS) window.FATMAN_REVIEWS.tab();
+  if (t === 'stock') renderStock();
+  if (window.FATMAN_ADV) window.FATMAN_ADV.show(t);
   if (t === 'credit') { placeCreditView(false); if (creditMonth && creditMonth !== curMonth() && creditHist.month !== creditMonth) loadCreditMonth(creditMonth); else renderCredit(); }
-  ['today', 'pass', 'accounts', 'credit', 'days', 'deals', 'stock', 'shelf', 'settings', 'gas', 'reviews'].forEach(function (k) {
+  ['today', 'pass', 'accounts', 'credit', 'advance', 'days', 'deals', 'stock', 'shelf', 'settings', 'gas', 'reviews'].forEach(function (k) {
     var el = $('o' + k.charAt(0).toUpperCase() + k.slice(1)); if (el) el.classList.toggle('hidden', k !== t);
   });
   window.scrollTo(0, 0);
@@ -5320,7 +5240,7 @@ function voidOrder(id, okId, whyKept) {
 }
 function expLineHtml() {
   return '<div class="exp-line">' +
-    '<input type="text" class="exp-item-name" placeholder="Item name" maxlength="40" aria-label="Item name">' +
+    '<input type="text" class="exp-item-name" list="expNames" placeholder="Item name" maxlength="40" aria-label="Item name">' +
     '<input type="number" class="exp-item-amt" inputmode="numeric" min="0" placeholder="Rate" aria-label="Rate">' +
     '<button type="button" class="btn sm quiet exp-line-x" data-act="exp-line-del" aria-label="Remove item">×</button></div>';
 }
@@ -5360,6 +5280,7 @@ function expenseItemsText(e) {
 }
 /* says where the money came from only when it is not the usual place */
 function expTillNote(e) {
+  if (e.np) return 'price not entered yet';
   if (EXP_FROM_TILL) return e.till === false ? 'not from the till' : '';
   return e.till !== false ? 'paid from the till' : '';
 }
@@ -5396,7 +5317,7 @@ function addExpense(form, by, till, type) {
   clearExpLines(form);
   $(stockId).value = ''; $(qtyId).value = ''; $(qtyId).classList.add('hidden'); configureQuantity(null, qtyId);
   if (lineSel) lineSel.value = '';
-  refreshAll(); toast(item ? 'Expense added, and ' + countText(item.id, got) + ' of ' + item.name + ' added to stock' : 'Expense added');
+  refreshAll(); toast((item ? 'Expense added, and ' + countText(item.id, got) + ' of ' + item.name + ' added to stock' : 'Expense added') + (till ? '. ' + money(a) + ' taken off the drawer' : ''));
 }
 function askDelExpense(id) {
   var e = null; expenses.forEach(function (x) { if (x.id === id) e = x; });
@@ -5408,6 +5329,16 @@ function askDelExpense(id) {
 function delExpense(id) {
   expenses.forEach(function (e) { if (e.id === id) { e.deleted = true; stamp(e); } });
   commit('expenses', id); closeModal(); refreshAll(); toast('Expense deleted');
+}
+/* names typed on earlier receipts (pickles, tomatoes...), newest first, offered as the item name is typed */
+function fillExpNames() {
+  var box = $('expNames'), seen = {}, out = [];
+  if (!box) return;
+  liveExpenses().slice().reverse().forEach(function (e) {
+    (e.items || []).forEach(function (x) { var k = String(x.n || '').toLowerCase(); if (k && !seen[k] && out.length < 80) { seen[k] = 1; out.push(x.n); } });
+  });
+  var html = out.map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('');
+  if (box.innerHTML !== html) box.innerHTML = html;
 }
 function liveExpenses() { return expenses.filter(function (e) { return !e.deleted; }); }
 function unpaidAll() { return orders.filter(function (o) { return o.payment === 'Unpaid'; }); }
@@ -5523,10 +5454,10 @@ function renderOrdersTab() {
 function renderStockBrief() {
   var el = $('bsStockNote'); if (!el) return;
   var st = stockState();
-  if (!st.length) { el.textContent = 'No stock items yet. The owner adds them from Owner, Stock.'; return; }
+  if (!st.length) { el.textContent = 'No stock items yet. The owner adds them from POS Admin, Inventory.'; return; }
   var low = 0, uncounted = 0, last = null;
-  st.forEach(function (b) { if (b.onHand == null) uncounted++; if (b.low) low++; if (b.count && (!last || b.count.id > last.id)) last = b.count; });
-  el.textContent = st.length + ' items on the list. ' + (uncounted ? uncounted + ' not counted yet. ' : '') + (low ? low + ' running low. ' : '') +
+  st.forEach(function (b) { if (!b.count) uncounted++; if (b.low) low++; if (b.count && (!last || b.count.id > last.id)) last = b.count; });
+  el.textContent = st.length + ' items on the list. ' + (uncounted ? uncounted + ' never counted. ' : '') + (low ? low + ' running low. ' : '') +
     (last ? 'Last count ' + dayText(last) + (last.by ? ' by ' + last.by : '') + '.' : 'Count once to start; after that the till keeps track and each count becomes a check.');
 }
 function renderTill() {
@@ -5554,7 +5485,7 @@ function renderTill() {
     if ($('bsTax')) setNum('bsTax', tax);
     setNum('bsCash', got.Cash); setNum('bsCard', got.Card); setNum('bsTrans', got.Transfer);
     $('bsDrawerNote').textContent = 'Opening cash ' + n0(fig.opening) + ', plus cash taken today' + (EXP_FROM_TILL || fig.exTill ? ', less expenses paid from the till' : '') +
-      (fig.out || fig.put ? ', with cash taken out or put in' : '') + '.' +
+      (fig.out || fig.put || fig.adv || fig.sir ? ', with cash taken out or put in' : '') + '.' +
       (late ? ' Includes ' + money(late) + ' paid today for earlier unpaid orders.' : '');
   }
   renderCloseCard('closeB');
@@ -5571,11 +5502,11 @@ function renderTill() {
   });
   $('bsTop').innerHTML = h || none('Nothing sold yet today.');
 }
-/* the counter's expense form and today's list, on the Stock & Expenses page. Weigh-ins have their own list just above, so they are left out here. */
+/* the counter's expense form and today's list, on the Stock & Expenses page. What was added under Stock came in has its own list there, so it is left out here. */
 function renderTillExpenses() {
   if (!$('bsExpList')) return;
   fillStockSelect('bExpStock', 'bExpQty');
-  var ex = liveExpenses().filter(function (e) { return isToday(e) && e.wkg == null; }), h = '';
+  var ex = liveExpenses().filter(function (e) { return isToday(e) && e.wkg == null && !e.wsrc; }), h = '';
   for (var i = ex.length - 1; i >= 0; i--) {
     var bx = expenseItemsText(ex[i]);
     h += '<div class="row"><div class="row-main"><h3>' + esc(ex[i].name) + '</h3><p>' +
@@ -5605,6 +5536,7 @@ function showTab(t) {
   if (!tabOk(t)) t = firstTab('bTabs', 'data-tab') || t;
   if (t === 'credit' && (role !== 'barista' || isRole('waiter'))) { toast('Staff credit is kept at the till'); return; }
   if (t === 'stock' && (role !== 'barista' || isRole('waiter'))) { toast('Stock is weighed in at the till'); return; }
+  if ((t === 'advance' || t === 'sheraz') && (role !== 'barista' || isRole('waiter'))) { toast('Advances are paid at the till'); return; }
   if (t !== 'change' && chg) {
     chg = null;
     if ($('chgPanel')) $('chgPanel').classList.remove('open');
@@ -5621,7 +5553,8 @@ function showTab(t) {
   $('tabTill').classList.toggle('hidden', t !== 'till');
   $('tabStock').classList.toggle('hidden', t !== 'stock');
   $('tabCredit').classList.toggle('hidden', t !== 'credit');
-  if (t === 'stock') renderWeigh();
+  if (window.FATMAN_ADV) window.FATMAN_ADV.show(t);
+  if (t === 'stock') stockScreen();
   if (t === 'credit') renderCounterCredit(); else if (creditPass) lockCredit(true);   /* leaving the tab locks it */
   if ($('tabKitchen')) $('tabKitchen').classList.toggle('hidden', t !== 'kitchen');
   if ($('tabChange')) $('tabChange').classList.toggle('hidden', t !== 'change');
@@ -5635,150 +5568,16 @@ function showTab(t) {
   window.scrollTo(0, 0);
 }
 
-/* ====== STOCK IN BY WEIGHT (18 Dec 2026) ======
-   The stock scale weighs what arrived; the counter types what was paid. Each one is saved as a stock expense
-   on that stock item, the same record the expense form makes, so the stock on hand and the owner's accounts
-   follow it. Whether it comes off the drawer is CFG.EXPENSES_FROM_TILL. gas.js reads the scale and calls back here (FATMAN_TILL.onWeigh). */
-var wgh = { cat: 'meat', sel: 0, conn: '', last: null };   /* last: {kg, at} of the last weight taken from the scale */
-function weighScale() { return window.FATMAN_GAS && window.FATMAN_GAS.weigh ? window.FATMAN_GAS.weigh() : null; }
-function capName(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
-function weighItems(cat) {
-  return ((CFG.WEIGH || {})[cat] || []).map(stockById).filter(function (it) { return it && (it.unit === 'g' || it.unit === 'kg'); });
-}
-function weighCatOf(id) { return ((CFG.WEIGH || {}).meat || []).indexOf(id) >= 0 ? 'meat' : 'veg'; }
-function kgText(kg) { return (Math.round(num(kg) * 1000) / 1000).toFixed(3); }
-function kgShort(kg) { return String(Math.round(num(kg) * 100) / 100); }
-function kgQty(it, kg) { return it.unit === 'g' ? Math.round(kg * 1000) : Math.round(kg * 1000) / 1000; }
-function listPerKg(it) { var c = unitCost(it); return it.unit === 'g' ? c * 1000 : c; }
-function weighedToday() {
-  return liveExpenses().filter(function (e) { return e.wkg != null && e.iso === isoNow(); }).sort(function (a, b) { return b.id - a.id; });
+/* The counter's Stock & Expenses page is drawn by stock.js; the expenses on it are drawn here. */
+function stockScreen() {
+  if (window.FATMAN_STOCK) window.FATMAN_STOCK.counter();
+  renderTillExpenses();
 }
 function stockImg(it) {
   return it.i || (CFG.STOCK_PICS || {})[it.id] || '';
 }
-function weighThumb(it, cls) {
-  var img = stockImg(it);
-  return img ? '<img class="' + cls + '" src="/img/' + esc(img) + '.jpg" alt="" loading="lazy">'
-    : '<span class="' + cls + ' wgh-ini ' + weighCatOf(it.id) + '" aria-hidden="true">' + esc(capName(it.name).charAt(0)) + '</span>';
-}
-function renderWeigh() {
-  if (!$('tabStock')) return;
-  setSeg('wghCat', wgh.cat);
-  renderWeighItems(); renderWeighForm(); renderWeighList(); paintWeigh();
-  renderTillExpenses();
-}
-function renderWeighItems() {
-  var st = {}, inToday = {}, items = weighItems(wgh.cat);
-  stockState().forEach(function (b) { st[b.item.id] = b; });
-  weighedToday().forEach(function (e) { inToday[num(e.s)] = (inToday[num(e.s)] || 0) + num(e.wkg); });
-  $('wghItems').innerHTML = items.length ? items.map(function (it) {
-    var b = st[it.id];
-    return '<button type="button" class="wgh-item' + (wgh.sel === it.id ? ' on' : '') + '" data-act="wgh-pick" data-id="' + num(it.id) + '">' +
-      weighThumb(it, 'wgh-pic') + '<b>' + esc(capName(it.name)) + '</b>' +
-      '<small>' + (b && b.onHand != null ? esc(countText(it.id, b.onHand)) + ' on hand' : 'Not counted yet') + '</small>' +
-      (inToday[it.id] ? '<small class="wgh-in-today">+' + kgShort(inToday[it.id]) + ' kg today</small>' : '') + '</button>';
-  }).join('') : none('No items in this list yet.');
-}
-function renderWeighForm() {
-  var it = stockById(wgh.sel);
-  $('wghForm').classList.toggle('wgh-none', !it);
-  $('wghSel').innerHTML = it
-    ? weighThumb(it, 'wgh-sel-pic') + '<span class="wgh-sel-t"><small>Weighing</small><b>' + esc(capName(it.name)) + '</b></span>' +
-      '<button type="button" class="btn sm quiet" data-act="wgh-clear">Change</button>'
-    : '<span class="wgh-sel-t"><small>Step 1</small><b>Tap what arrived</b></span>';
-  weighNotes();
-}
-/* the weight comes only from the scale: nobody can type it */
-function paintWeigh() {
-  if (ui.tab !== 'stock' || !$('wghW') || $('tabStock').classList.contains('hidden')) return;
-  var s = weighScale(), live = s && s.live, cls, word, note, conn = '';
-  if (!s || !s.serial) {
-    cls = 'none'; word = 'No scale here';
-    note = 'Open the till in Chrome on the computer the stock scale is plugged into.';
-  } else if (live) {
-    cls = live.st ? 'ok' : 'move'; word = live.st ? 'Steady' : 'Settling';
-    note = live.st ? 'Reading on this till.' : 'Hold still for a moment.';
-    conn = '<button type="button" class="wgh-off" data-act="wgh-forget">Stop using this scale here</button>';
-  } else if (s.on) {
-    cls = 'wait'; word = 'Connected'; note = 'Waiting for the next reading…';
-  } else if (s.opening) {
-    cls = 'wait'; word = 'Opening'; note = 'Opening the scale…';
-  } else {
-    cls = 'none'; word = 'Not connected';
-    note = s.err || (s.gasOn ? 'This till reads the gas scale. Connect the stock scale too: pick its port when Chrome asks.'
-      : 'Connect the stock scale once. After that this till opens it by itself.');
-    conn = '<button type="button" class="btn primary" data-act="wgh-connect">Connect the stock scale</button>';
-  }
-  $('wghScale').className = 'wgh-scale ' + cls;
-  $('wghState').textContent = word;
-  $('wghW').textContent = live ? kgText(live.w) : '0.000';
-  $('wghNote').textContent = note;
-  if (wgh.conn !== conn) { wgh.conn = conn; $('wghConn').innerHTML = conn; }
-  $('wghKg').textContent = live ? kgText(live.w) : '0.000';
-  $('wghKg').parentNode.classList.toggle('move', !live || !live.st);
-  weighNotes();
-}
-function weighNotes() {
-  var it = stockById(wgh.sel), s = weighScale(), live = s && s.live;
-  var kg = live ? live.w : 0, a = parseFloat($('wghAmt').value);
-  $('wghKgNote').textContent = live ? (live.st ? 'From the scale.' : 'Settling, hold still.') : 'Waiting for the scale.';
-  var per = it ? listPerKg(it) : 0, note = '';
-  if (it && kg > 0 && a > 0) note = n0(a / kg) + ' a kg' + (per ? ' (list price ' + n0(per) + ')' : '') + '.';
-  else if (it && kg > 0 && per) note = 'At the list price (' + n0(per) + ' a kg) about ' + n0(kg * per) + '.';
-  else if (it && per) note = 'List price ' + n0(per) + ' a kg.';
-  $('wghAmtNote').textContent = note;
-}
-function addWeighed() {
-  var it = stockById(wgh.sel);
-  if (!it) { toast('Tap what arrived first'); return; }
-  var s = weighScale(), live = s && s.live, kg;
-  if (!live) { toast('No reading from the stock scale. Check it is connected.'); return; }
-  if (!live.st) { toast('Wait for the weight to settle'); return; }
-  kg = live.w;
-  if (!(kg > 0)) { toast('Put it on the scale first'); return; }
-  /* the same load still on the scale: it must come off (back to about zero) before the next one is taken */
-  if (wgh.last && num(s.emptyAt) < wgh.last.at && Math.abs(kg - wgh.last.kg) <= 0.01) {
-    toast('That weight was just added. Take it off the scale, then weigh the next one.', 4000); return;
-  }
-  var a = Math.round(parseFloat($('wghAmt').value));
-  if (!(a > 0)) { toast('Type what was paid for the ' + it.name.toLowerCase()); $('wghAmt').focus(); return; }
-  kg = Math.round(kg * 1000) / 1000;
-  var nm = capName(it.name);
-  var e = {
-    id: newId(), name: txt(nm + ', ' + kgText(kg) + ' kg', 80), amount: a, date: localeDay(), iso: isoNow(), time: timeNow(),
-    till: EXP_FROM_TILL, type: 'stock', u: nowMs(), items: [{ n: txt(nm, 40), a: a }],
-    s: it.id, q: kgQty(it, kg), wkg: kg, wsrc: 'scale', by: whoName()
-  };
-  function save(k) {
-    if (k) e.ok = k;
-    expenses.push(e);
-    commit('expenses', e.id);
-    wgh.last = { kg: kg, at: Date.now() };
-    wgh.sel = 0;
-    $('wghAmt').value = '';
-    refreshAll();
-    toast(kgText(kg) + ' kg of ' + it.name.toLowerCase() + ' added to stock');
-  }
-  if (e.till && needsOk('expense')) { approve('expense', e.id, a, 'Paid from the drawer: ' + e.name + ', ' + money(a), save); return; }
-  save();
-}
-function renderWeighList() {
-  var list = weighedToday(), h = '', paid = 0, meat = 0, veg = 0;
-  list.forEach(function (e) {
-    var it = stockById(num(e.s));
-    paid += num(e.amount);
-    if (it && weighCatOf(it.id) === 'meat') meat += num(e.wkg); else veg += num(e.wkg);
-    h += '<div class="row wgh-row">' + (it ? weighThumb(it, 'wgh-row-pic') : '') +
-      '<div class="row-main"><h3>' + esc(it ? capName(it.name) : e.name) + ' <span class="num">' + kgText(e.wkg) + ' kg</span>' +
-      '</h3>' +
-      '<p>' + esc(shortTime(e)) + ' by ' + esc(e.by || 'Owner') + (num(e.wkg) > 0 ? ' · ' + n0(num(e.amount) / num(e.wkg)) + ' a kg' : '') + '</p></div>' +
-      '<div class="row-side"><span class="row-amt">−' + n0(e.amount) + '</span></div></div>';
-  });
-  $('wghList').innerHTML = h || none('Nothing weighed in yet today.');
-  $('wghToday').innerHTML = list.length
-    ? (meat ? '<span><b class="num">' + kgShort(meat) + '</b> kg meat</span>' : '') + (veg ? '<span><b class="num">' + kgShort(veg) + '</b> kg vegetables</span>' : '') +
-      '<span><b class="num">' + n0(paid) + '</b> PKR paid</span>'
-    : '';
+function stockAct(act, el) {
+  if (window.FATMAN_STOCK) window.FATMAN_STOCK.act(act, el); else toast('The inventory did not load. Refresh the page.');
 }
 
 /* ====== OWNER DASHBOARD ====== */
@@ -6360,9 +6159,11 @@ function toggleDeal(id) {
 }
 
 function refreshAll() {
-  if (role === 'barista') { renderOrdersTab(); if (ui.tab === 'till') { renderTill(); renderSignoffs(); renderOuts(); } if (ui.tab === 'kitchen') renderKitchen(); if (ui.tab === 'credit' && creditUnlocked()) renderCredit(); if (ui.tab === 'stock') renderWeigh(); }
+  if (role === 'barista') { renderOrdersTab(); if (ui.tab === 'till') { renderTill(); renderSignoffs(); renderOuts(); } if (ui.tab === 'kitchen') renderKitchen(); if (ui.tab === 'credit' && creditUnlocked()) renderCredit(); if (ui.tab === 'stock') stockScreen(); }
   else if (role === 'owner') { renderOwner(); renderAccounts(); renderCredit(); renderDays(); renderStock(); renderPeople(); renderSignoffs(); renderOuts(); renderPass(); if (VENDORS_ON) renderShelf(); }
   if ($('vendorDelBtn')) $('vendorDelBtn').classList.toggle('hidden', !VENDORS_ON || !liveVendors().length);
+  if (window.FATMAN_ADV) window.FATMAN_ADV.refresh();
+  fillExpNames();
 }
 
 
@@ -6835,16 +6636,9 @@ function onClick(ev) {
     case 'unserve': markServed(id, true); break;
     case 'who': if (acct) askMe(); else if (rolesOn) askWhoAmI(false); else askWho(false); break;
     case 'who-pick': setWho(el.getAttribute('data-v')); closeModal(); toast((who || 'Nobody') + ' is on the till'); break;
-    case 'count-ask': askCount(); break;
-    case 'count-save': saveCount(); break;
-    case 'waste-ask': askWaste(); break;
-    case 'waste-save':
-      var wi = stockById(num($('wsItem').value)), wr = wi ? enteredQuantity(wi, 'wsQty') : null, wq = wr && wr.q;
-      if (wi && !wr) break;
-      if (!wi || !(wq > 0)) { toast('Pick the item and type how much'); break; }
-      var wm = { id: newId(), iso: isoNow(), s: wi.id, q: -wq, kind: 'waste', note: txt($('wsWhy').value.trim(), 60), by: whoName(), time: timeNow(), u: nowMs() };
-      more.stockmoves.push(wm); commit('stockmoves', wm.id); closeModal(); refreshAll(); toast(countText(wi.id, wq) + ' of ' + wi.name + ' recorded as waste');
-      break;
+    case 'count-ask': case 'count-save': case 'waste-ask': case 'use-ask': case 'waste-save':
+    case 'stock-edit': case 'stock-save': case 'wgh-pick': case 'wgh-clear':
+      stockAct(el.getAttribute('data-act'), el); break;
     case 'vendor-edit': askVendor(id); break;
     case 'vendor-save': saveVendor(id); break;
     case 'vendor-del': delVendor(id); break;
@@ -6857,11 +6651,9 @@ function onClick(ev) {
     case 'vsettle': markSettled(id, el.getAttribute('data-week')); break;
     case 'vstatement': copyText(vendorStatement(id, el.getAttribute('data-week')), 'Statement copied. Paste it into WhatsApp.'); break;
     case 'stock-apply': applyStockRevision(); break;
-    case 'stock-edit': askStockItem(id); break;
-    case 'stock-save': saveStockItem(id); break;
     case 'stock-del':
       var sd = stockById(id);
-      if (sd) { sd.deleted = true; stamp(sd); commit('stock', sd.id); closeModal(); refreshAll(); toast(sd.name + ' removed'); }
+      if (sd && confirm('Remove ' + sd.name + ' from the list? What was recorded for it stays in the books.')) { sd.deleted = true; stamp(sd); commit('stock', sd.id); closeModal(); refreshAll(); toast(sd.name + ' removed'); }
       break;
     case 'rc-ask': askRecipe(el.getAttribute('data-key')); break;
     case 'rc-add': readRecipe(); rcEdit.lines.push({ s: liveStock()[0].id, q: 0 }); drawRecipe(); break;
@@ -6959,17 +6751,15 @@ function onClick(ev) {
       }
       break;
     case 'confirm-del-exp': delExpense(id); break;
-    case 'wgh-pick':
-      wgh.sel = id; renderWeighItems(); renderWeighForm();
-      if (window.innerWidth <= 900) $('wghScale').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      if (window.matchMedia && !window.matchMedia('(pointer:coarse)').matches) $('wghAmt').focus();
-      break;
-    case 'wgh-clear': wgh.sel = 0; renderWeighItems(); renderWeighForm(); break;
     case 'wgh-connect': if (window.FATMAN_GAS) window.FATMAN_GAS.connect(); else toast('The scale reader did not load. Refresh the page.'); break;
     case 'wgh-forget':
       if (window.FATMAN_GAS && window.FATMAN_GAS.forgetWeigh()) toast('This till stopped reading the stock scale');
       break;
     case 'page': goPage(el.getAttribute('data-v')); break;
+    default:
+      if (/^iv-/.test(el.getAttribute('data-act') || '')) stockAct(el.getAttribute('data-act'), el);
+      else if (/^(adv|sir)-/.test(el.getAttribute('data-act') || '') && window.FATMAN_ADV) window.FATMAN_ADV.act(el.getAttribute('data-act'), el);
+      break;
     case 'deal-edit': askDeal(el.getAttribute('data-v') || ''); break;
     case 'deal-save': saveDealForm(); break;
     case 'deal-onoff': toggleDeal(el.getAttribute('data-v')); break;
@@ -7063,9 +6853,6 @@ function init() {
   if ($('svcSeg')) { renderServiceSeg(); bindSeg('svcSeg', function (v) { setService(v); }); }
   bindSeg('paySeg', function (v) { ui.payment = v; renderCart(); });
   bindSeg('bExpType', function (v) { ui.bExpType = v; });
-  bindSeg('wghCat', function (v) { wgh.cat = v === 'veg' ? 'veg' : 'meat'; renderWeighItems(); });
-  $('wghAmt').addEventListener('input', weighNotes);
-  $('wghForm').addEventListener('submit', function (ev) { ev.preventDefault(); addWeighed(); });
   bindSeg('oExpType', function (v) { ui.oExpType = v; });
   $('crLock').addEventListener('submit', function (ev) { ev.preventDefault(); unlockCredit(); });
   $('acctForm').addEventListener('submit', function (ev) {
@@ -7097,7 +6884,8 @@ function init() {
   bindSeg('voidSeg', function (v) { voidAll = v === 'all'; renderVoid(); });
   bindSeg('paperSeg', function (v) { paper80 = v === '80'; save(); toast('Receipts set to ' + v + ' mm paper'); });
   $('matchaMode').addEventListener('change', function () { matchaLocal = this.value === 'local'; save(); toast('Matcha cost updated'); });
-  $('bExpForm').addEventListener('submit', function (ev) { ev.preventDefault(); addExpense('b', 'Barista', EXP_FROM_TILL, ui.bExpType); });
+  $('bExpForm').addEventListener('submit', function (ev) { ev.preventDefault(); addExpense('b', 'Barista', EXP_FROM_TILL && $('bExpTill').checked, ui.bExpType); $('bExpTill').checked = true; });
+  $('bExpTillBox').classList.toggle('hidden', !EXP_FROM_TILL);
   $('expTill').parentNode.classList.toggle('hidden', !EXP_FROM_TILL);
   $('oExpForm').addEventListener('submit', function (ev) { ev.preventDefault(); addExpense('o', '', EXP_FROM_TILL && $('expTill').checked, ui.oExpType); $('expTill').checked = true; });
   window.addEventListener('resize', measureTop);
@@ -7143,7 +6931,27 @@ function init() {
 window.FATMAN_TILL = {
   $: $, api: api, token: token, can: can, esc: esc, toast: toast, openModal: openModal, closeModal: closeModal, showOTab: showOTab,
   role: function () { return authRole(); }, otab: function () { return ui.otab; },
-  onWeigh: function () { paintWeigh(); }
+  onWeigh: function () { if (window.FATMAN_STOCK) window.FATMAN_STOCK.paintScale(); },
+  /* the inventory (stock.js, 25 Dec 2026) reads the books and saves to them through these */
+  stock: {
+    cfg: CFG, fromTill: EXP_FROM_TILL, addonCat: CFG.ADDON_CAT || 'Add-ons', filePrefix: BRAND.filePrefix, shop: BRAND.name,
+    list: liveStock, byId: stockById, state: stockState, img: stockImg, unitCost: unitCost, qty: qty, countText: countText, countMode: countMode, countInputs: countInputs, readCount: readCountQuantity,
+    uses: orderUses, orderMs: orderMs, arrivals: function () { return liveExpenses().filter(function (e) { return num(e.s) && num(e.q) > 0; }); },
+    moves: function () { return more.stockmoves.filter(function (m) { return !m.deleted; }); }, orders: function () { return orders; },
+    minDay: minDay, today: isoNow, plusDays: plusDays, dayText: dayText, shortTime: shortTime, n0: n0, num: num, txt: txt, none: none, setNum: setNum, setSeg: setSeg, bindSeg: bindSeg,
+    stamped: function (rec) { rec.id = rec.id || newId(); rec.iso = isoNow(); rec.time = timeNow(); rec.by = whoName(); rec.u = nowMs(); return rec; },
+    cash: function () { return more.moves; },
+    localeDay: localeDay, newId: newId, money: money, curMonth: curMonth, otab: function () { return ui.otab; }, isWaiter: function () { return isRole('waiter'); },
+    names: function () { return livePeople().filter(function (p) { return p.role === 'staff' || p.role === 'waiter'; }).map(function (p) { return p.name; }); },
+    save: function (kind, rec) {   /* a new record, or one already on the books that was changed */
+      var list = kind === 'expenses' ? expenses : more[kind];
+      if (list.indexOf(rec) < 0) list.push(rec); else stamp(rec);
+      commit(kind, rec.id);
+    },
+    expense: function (id) { for (var i = 0; i < expenses.length; i++) if (expenses[i].id === id) return expenses[i]; return null; },
+    move: function (id) { for (var i = 0; i < more.stockmoves.length; i++) if (more.stockmoves[i].id === id) return more.stockmoves[i]; return null; },
+    needsOk: needsOk, approve: approve, refresh: refreshAll, tab: function () { return ui.tab; }, copyText: copyText, download: download
+  }
 };
 init();
 })();
