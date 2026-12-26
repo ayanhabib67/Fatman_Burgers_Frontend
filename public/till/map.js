@@ -152,11 +152,11 @@ function make(box, opt) {
   box.classList.add('fmap');
   var how = opt.key ? null : Plain(box, st), fitted = false, gone = false;
   if (opt.key) box.innerHTML = '<p class="fmap-note">Loading the map…</p>';
-  function use(H) { how = H; how.draw(); if (fitted) how.fit(); }
+  function show(H) { how = H; how.draw(); if (fitted) how.fit(); }
   if (opt.key) loadGoogle(opt.key, function (ok) {
     if (gone) return;
     var H = null; if (ok) try { H = Real(box, st); } catch (e) { H = null; }
-    use(H || Plain(box, st));
+    show(H || Plain(box, st));
   });
   var me = {
     area: function (pts, onChange) { st.area = (pts || []).map(function (c) { return [c[0], c[1]]; }); st.edit = onChange || null; if (how) how.draw(); },
@@ -164,7 +164,7 @@ function make(box, opt) {
     keep: function (ids) { Object.keys(st.pins).forEach(function (id) { if (ids.indexOf(id) < 0) delete st.pins[id]; }); if (how) how.draw(); },
     fit: function () { fitted = true; if (how) how.fit(); },
     draw: function () { if (how) how.draw(); },
-    plain: function () { gone = true; use(Plain(box, st)); }
+    plain: function () { gone = true; show(Plain(box, st)); }
   };
   box._fmap = me;
   return me;
