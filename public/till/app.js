@@ -4515,7 +4515,7 @@ function customerBillHtml(o, method) {
     '<div class="rule"></div>' + thanksHtml(o) + '</div>');
 }
 function receiptHtml(o) {
-  return customerBillHtml(o, o.payment);
+  return customerBillHtml(o, orderPayMethod(o));   /* not paid yet: what it will be paid by, so the tax is on it */
 }
 function findOrder(id) {
   id = Number(id);
