@@ -1,0 +1,16 @@
+/* The map of map.js: on the till's Delivery tab and on the riders' page. */
+.fmap{position:relative;border-radius:20px;overflow:hidden;background:#FAF6EC;box-shadow:inset 0 0 0 2px #141414;isolation:isolate}
+.fmap-g,.fmap-svg{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);border-radius:18px}
+.fmap-svg{touch-action:none;cursor:grab}
+.fmap-grid{stroke:#141414;stroke-opacity:.07;fill:none}
+.fmap-area{fill:#F5C538;fill-opacity:.24;stroke:#D62E38;stroke-width:3;stroke-linejoin:round}
+.fmap-corner{fill:#fff;stroke:#141414;stroke-width:3;cursor:move}
+.fmap-pin path{stroke:#141414;stroke-width:2.5}
+.fmap-pin text{font:700 13px var(--body,sans-serif);fill:#141414;paint-order:stroke;stroke:#FAF6EC;stroke-width:4px;stroke-linejoin:round}
+.fmap-pin.old path{fill-opacity:.4}
+.fmap-pin.drag{cursor:move}
+.fmap-acc{fill:#141414;fill-opacity:.07;stroke:#141414;stroke-opacity:.3}
+.fmap-empty{font:600 15px var(--body,sans-serif);fill:#6A574B}
+.fmap-note{position:absolute;left:12px;bottom:10px;z-index:1;padding:3px 10px;border-radius:999px;background:#fff;font-size:12px!important;font-weight:600;color:#6A574B;pointer-events:none}
+.fmap-zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.fmap-zoom button{width:40px;height:40px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 2px #141414;font-size:20px;font-weight:700;color:#141414}
