@@ -49,7 +49,7 @@ function load(cb) {
 function setShown(on) {
   if (shown === on) return;
   shown = on;
-  $('dlvTabBtn').classList.toggle('hidden', !on); $('dlvOTabBtn').classList.toggle('hidden', !on);
+  $('dlvTabBtn').classList.toggle('hidden', !on); $('bTabs').parentNode.classList.toggle('with-dlv', on); $('dlvOTabBtn').classList.toggle('hidden', !on);
   if (!on && open_()) { if (owner()) T.showOTab('today'); else T.showTab('sell'); }
 }
 /* a new order rings until someone answers it; a rider's trouble rings once */

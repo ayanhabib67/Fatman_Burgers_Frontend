@@ -1675,3 +1675,11 @@ body[data-me="waiter"] [data-tab="stock"]{display:none!important}
   .dlv-side{position:static}
   .dlv-map,.dlv-setmap{height:320px}
 }
+/* with Delivery there is one tab more: the tabs get their own row before they can run into the name */
+@media (max-width:1500px) and (min-width:761px){.with-dlv #bTabs button{padding:8px 11px;font-size:15px}}
+@media (max-width:1360px) and (min-width:761px){
+  .top.with-dlv{grid-template-columns:auto 1fr;row-gap:8px}
+  .with-dlv #bTabs{grid-column:1/-1;grid-row:2;justify-self:stretch}
+  .with-dlv #bTabs button{flex:1 1 auto;justify-content:center;white-space:nowrap}
+}
+@media (max-width:880px) and (min-width:761px){.with-dlv #bTabs button{padding:8px 5px;font-size:14px;gap:4px}}
