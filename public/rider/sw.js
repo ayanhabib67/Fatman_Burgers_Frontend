@@ -1,7 +1,7 @@
 /* The riders' page opens without a connection: this keeps the page's own files, and nothing else. Orders, names, phone
    numbers and places come from /api/, which is never touched or kept here. Its scope is /rider/ only, so the till, the
    menu and the rest of the site never go through it. */
-const CACHE = 'fatman-rider-1';
+const CACHE = 'fatman-rider-2';
 const SHELL = ['/rider/', '/rider/rider.css', '/rider/rider.js', '/rider/manifest.webmanifest', '/till/map.js', '/till/map.css', '/fonts/anton.woff2', '/fonts/bricolage-grotesque.woff2', '/img/icon-192.png', '/img/favicon.png'];
 
 self.addEventListener('install', (e) => {

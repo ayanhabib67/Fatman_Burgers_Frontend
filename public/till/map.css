@@ -11,6 +11,29 @@
 .fmap-pin.drag{cursor:move}
 .fmap-acc{fill:#141414;fill-opacity:.07;stroke:#141414;stroke-opacity:.3}
 .fmap-empty{font:600 15px var(--body,sans-serif);fill:#6A574B}
-.fmap-note{position:absolute;left:12px;bottom:10px;z-index:1;padding:3px 10px;border-radius:999px;background:#fff;font-size:12px!important;font-weight:600;color:#6A574B;pointer-events:none}
+.fmap-note{position:absolute;left:12px;bottom:10px;z-index:1;padding:3px 10px;border-radius:999px;background:#fff;font-size:12px!important;font-weight:600;color:#6A574B;pointer-events:auto}
+.fmap-note a{color:inherit;text-decoration:underline}
+.fmap-tiles{pointer-events:none}
+.fmap-line-b,.fmap-line{fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.fmap-line-b{stroke:#fff;stroke-width:9;stroke-opacity:.9}
+.fmap-line{stroke-width:5}
+.fmap-line-b.dash{stroke-width:7;stroke-dasharray:.1 11;stroke-opacity:.95}
+.fmap-line.dash{stroke-width:4;stroke-dasharray:.1 11}
+.fmap-pin.tap{cursor:pointer}
+.fmap-pin.bike>g{filter:drop-shadow(0 2px 2px rgba(20,20,20,.35))}
+.fmap-tag{fill:#fff;stroke:#141414;stroke-width:1.5}
+.fmap-pin text.fmap-tag-t{font:800 12.5px var(--body,sans-serif);fill:#141414;stroke:none}
+.fmap-pin.old .fmap-tag-t{fill:#6E6A5E}
+.fmap-pulse{fill-opacity:.35;transform-box:fill-box;transform-origin:center;animation:fmapPulse 2s ease-out infinite;pointer-events:none}
+@keyframes fmapPulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+@media (prefers-reduced-motion:reduce){.fmap-pulse{animation:none;opacity:0}}
+.fmap-mode{position:absolute;right:10px;bottom:10px;z-index:1;padding:8px 14px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 2px #141414;font:700 13px var(--body,sans-serif);color:#141414;cursor:pointer}
+.fmap-note{max-width:calc(100% - 130px)}
+.fmap-sat .fmap-grid{display:none}
+.fmap-sat .fmap-area{fill-opacity:.08}
+.fmap-sat .fmap-pin text{fill:#fff;stroke:#141414}
+.fmap-sat .fmap-pin text.fmap-tag-t{fill:#141414;stroke:none}
+.fmap-tiles~.fmap-grid{stroke-opacity:.03}
+.fmap-tiles~.fmap-area{fill-opacity:.16}
 .fmap-zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
 .fmap-zoom button{width:40px;height:40px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 2px #141414;font-size:20px;font-weight:700;color:#141414}

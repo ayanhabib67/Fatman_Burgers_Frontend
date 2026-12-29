@@ -93,9 +93,9 @@ function paint() {
   if (!open_() || !q) return;
   var b = box();
   if (!b.querySelector('.dlv')) {
-    b.innerHTML = '<div class="dlv"><div class="dlv-top"><h1 class="wgh-h">Delivery</h1><div class="dlv-state" role="status"></div></div>' +
-      '<div class="seg dlv-seg" role="group" aria-label="What to show"></div><div class="dlv-miss"></div>' +
-      '<div class="dlv-orders"><div class="dlv-list"></div><aside class="dlv-side"><div class="dlv-map"></div><div class="dlv-mapkey"></div></aside></div><div class="dlv-page"></div></div>';
+    b.innerHTML = '<div class="dlv"><div class="dlv-top"><h1 class="wgh-h">Delivery</h1><div class="dlv-state" role="status"></div><div class="seg dlv-seg" role="group" aria-label="What to show"></div></div>' +
+      '<div class="dlv-miss"></div>' +
+      '<div class="dlv-orders"><div class="dlv-list"></div><aside class="dlv-side"><div class="dlv-fleet"></div><div class="dlv-map"></div><div class="dlv-mapkey"></div></aside></div><div class="dlv-page"></div></div>';
     ui.map = null; ui.setMap = null;
   }
   var root = b.querySelector('.dlv'), s = q.shop;
@@ -161,14 +161,14 @@ function fixHtml(o) {
   return '<p class="dlv-fix" data-fix="' + (now() - o.fix.age) + '"></p><p class="dlv-fix-net">' + (o.phoneAge < 30000 ? 'Phone connected' : 'Phone last heard from ' + ago(o.phoneAge) + ' ago') + ', accurate to ' + n0(o.fix.acc) + ' m</p>';
 }
 function card(o) {
-  var st = o.delivery.status, trip = TRIP[st] ? TRIP[st] + o.delivery.riderName : '';
-  return '<article class="dlv-card s-' + o.status + (o.alerts.length && o.status !== 'placed' ? ' warn' : '') + '">' +
+  var st = o.delivery.status, trip = TRIP[st] ? TRIP[st] + o.delivery.riderName : '', rider = withRider(o);
+  return '<article class="dlv-card s-' + o.status + (o.alerts.length && o.status !== 'placed' ? ' warn' : '') + (rider ? ' has-rider' : '') + '" data-id="' + o.id + '"' + (rider ? ' style="--rc:' + colorOf(o.delivery.rider) + '"' : '') + '>' +
     '<header><h3><span class="num">' + esc(name(o)) + '</span> ' + esc(o.name) + '</h3><span class="dlv-amt num">' + n0(o.total) + '</span></header>' +
-    '<p class="dlv-tags"><span class="badge dlv-k ' + o.status + '">' + KITCHEN[o.status] + '</span>' + (o.service === 'pickup' ? '<span class="badge dlv-k">Pickup</span>' : trip ? '<span class="badge dlv-k trip">' + esc(trip) + '</span>' : '') + payWord(o) +
+    '<p class="dlv-tags"><span class="badge dlv-k ' + o.status + '">' + KITCHEN[o.status] + '</span>' + (o.service === 'pickup' ? '<span class="badge dlv-k">Pickup</span>' : trip ? '<span class="badge dlv-k trip">' + (rider ? '<i class="dlv-dot"></i>' : '') + esc(trip) + '</span>' : '') + payWord(o) +
     '<small>' + clock(o.at) + '</small></p>' +
     (o.status === 'placed' ? '<p class="dlv-count" data-until="' + o.acceptBy + '"></p>' : '') +
     o.alerts.filter(function (a) { return a.k !== 'waiting'; }).map(function (a) { return '<p class="dlv-alert">' + esc(a.t) + '</p>'; }).join('') +
-    linesHtml(o) + whereHtml(o) + fixHtml(o) + '<div class="dlv-acts">' + actions(o) + '</div></article>';
+    linesHtml(o) + whereHtml(o) + etaHtml(o) + fixHtml(o) + '<div class="dlv-acts">' + actions(o) + '</div></article>';
 }
 function drawOrders(el) {
   var g = [['New from the website', function (o) { return o.status === 'placed'; }],
@@ -182,20 +182,118 @@ function drawOrders(el) {
   }).join('');
   put(el, h || '<div class="empty-state ok"><span class="empty-state-ico" aria-hidden="true"></span><p class="empty-state-t">No website orders now</p><p class="empty-state-s">New ones ring and show here</p></div>');
 }
+/* ---- the map: every rider on a bike in their own colour, and the road each one takes ---- */
+var COLORS = ['#1F6FEB', '#7B3FE4', '#0E9F6E', '#E8590C', '#D6336C', '#0B7285', '#9C6B00', '#5C5F66'];
+var LIVE = ['assigned', 'accepted', 'picked_up', 'on_way', 'arrived'];
+var DIRECTIONS = 'https://api.mapbox.com/directions/v5/mapbox/driving/';
+var roads = {}, seen = {};   /* order id -> its road on the map; order id -> where its rider was last drawn */
+/* a rider keeps one colour: riders in the order they were added */
+function colorOf(id) { var i = q.riders.map(function (r) { return r.id; }).sort().indexOf(id); return COLORS[(i < 0 ? 0 : i) % COLORS.length]; }
+function withRider(o) { return o.service === 'delivery' && o.status !== 'placed' && !!o.delivery.rider && LIVE.indexOf(o.delivery.status) >= 0; }
+function stale(o) { return now() - (q.now - o.fix.age) > 30000; }
+function bearing(a, b) { var dx = (b.lng - a.lng) * Math.cos(a.lat * Math.PI / 180), dy = b.lat - a.lat; return (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360; }
+/* the road: from the shop until the rider starts, then from the rider, asked again after 150 m or 90 seconds.
+   Mapbox's directions when there is a token, else a straight line. */
+function road(o) {
+  var st = o.delivery.status, live = st === 'on_way' && !!o.fix;
+  if (!withRider(o) || !o.pin || st === 'arrived') { delete roads[o.id]; return null; }
+  var from = live ? { lat: o.fix.lat, lng: o.fix.lng } : q.shop.branch; if (!from) return null;
+  var key = (live ? 'r' : 'b') + o.delivery.trip, r = roads[o.id];
+  if (r && r.key === key && (r.busy || (r.failAt && Date.now() - r.failAt < 30000) || (r.pts && (!live || (MAP.metres(r.from, from) < 150 && Date.now() - r.at < 90000))))) return r;
+  var was = r && r.key === key ? r : null;
+  r = roads[o.id] = { key: key, live: live, from: from, at: Date.now(), busy: true, pts: was && was.pts, km: was && was.km, mins: was && was.mins };
+  function done(pts, km, mins) { if (roads[o.id] !== r) return; r.busy = false; r.pts = pts; r.km = km; r.mins = mins; if (open_() && ui.view === 'orders') paint(); }
+  function straight() { r.failAt = Date.now(); done([[from.lat, from.lng], [o.pin.lat, o.pin.lng]], MAP.metres(from, o.pin) / 1000, 0); }
+  if (!q.mapbox) { straight(); return r; }
+  fetch(DIRECTIONS + from.lng + ',' + from.lat + ';' + o.pin.lng + ',' + o.pin.lat + '?geometries=geojson&overview=full&access_token=' + encodeURIComponent(q.mapbox), { cache: 'no-store' })
+    .then(function (x) { return x.json(); })
+    .then(function (d) {
+      var w = d && d.routes && d.routes[0]; if (!w) { straight(); return; }
+      done(w.geometry.coordinates.map(function (c) { return [c[1], c[0]]; }), w.distance / 1000, Math.max(1, Math.round(w.duration / 60)));
+    })
+    .catch(straight);
+  return r;
+}
+/* the way the bike faces: from where it was to where it is; before it has moved, the way its road leaves */
+function heading(o) {
+  var p = o.fix, s = seen[o.id];
+  if (!s || s.trip !== o.delivery.trip) s = seen[o.id] = { trip: o.delivery.trip, lat: p.lat, lng: p.lng, h: null };
+  if (MAP.metres(s, p) > 10) { s.h = bearing(s, p); s.lat = p.lat; s.lng = p.lng; }
+  if (s.h != null) return s.h;
+  var r = roads[o.id];
+  if (r && r.live && r.pts) for (var i = 1; i < r.pts.length; i++) { var c = { lat: r.pts[i][0], lng: r.pts[i][1] }; if (MAP.metres(p, c) > 25) return bearing(p, c); }
+  return null;
+}
+function etaHtml(o) {
+  var r = roads[o.id]; if (!r || !r.pts) return '';
+  if (r.live) return '<p class="dlv-eta">' + (r.mins ? 'About ' + r.mins + ' min away, ' + r.km.toFixed(1) + ' km by road' : r.km.toFixed(1) + ' km away in a straight line') + '</p>';
+  return '<p class="dlv-eta plan">' + r.km.toFixed(1) + ' km from the shop' + (r.mins ? ', about ' + r.mins + ' min by road' : '') + '</p>';
+}
+function badge(old) { return '<svg class="dlv-bike" viewBox="-18 -18 36 36" aria-hidden="true"><circle r="16" style="fill:' + (old ? '#8C877B' : 'var(--rc)') + '" stroke="#141414" stroke-width="2.5"/>' + MAP.bike + '</svg>'; }
+var DOING = { assigned: 'Asked to take ', accepted: 'Taking ', picked_up: 'Has ', on_way: 'Riding to ', arrived: 'At the door of ' };
+/* who is where, above the map; a tap shows the rider */
+function fleetHtml() {
+  if (!q.riders.length) return '';
+  var on = q.riders.filter(function (r) { return r.active && (r.duty || r.jobs); }), off = q.riders.filter(function (r) { return r.active && !r.duty && !r.jobs; }).length;
+  return '<div class="dlv-fleet-h"><b>Riders</b><small>' + on.length + ' on duty' + (off ? ' · ' + off + ' off duty' : '') + '</small></div><div class="dlv-rides">' + (on.map(function (r) {
+    var mine = q.orders.filter(function (o) { return withRider(o) && o.delivery.rider === r.id; }).sort(function (a, b) { return LIVE.indexOf(b.delivery.status) - LIVE.indexOf(a.delivery.status); });
+    var o = mine[0], st = o && o.delivery.status, rd = o && roads[o.id], live = !!(o && o.fix && (st === 'on_way' || st === 'arrived'));
+    var line = !o ? 'Free, no order' : DOING[st] + name(o) +
+      (st === 'on_way' ? (!o.fix ? ', no location yet' : rd && rd.live && rd.mins ? ' · ' + rd.mins + ' min · ' + rd.km.toFixed(1) + ' km' : '') : st === 'assigned' || st === 'accepted' ? ', at the shop' : '') +
+      (mine.length > 1 ? ' (+' + (mine.length - 1) + ' more)' : '');
+    return '<button type="button" class="dlv-ride' + (live ? ' live' : '') + (o ? '' : ' free') + '" data-act="dlv-follow" data-v="' + esc(r.id) + '" style="--rc:' + colorOf(r.id) + '" title="' + esc(r.name + ': ' + line) + '">' +
+      badge(live && stale(o)) + '<span><b>' + esc(r.name) + '</b><small>' + esc(line) + '</small></span></button>';
+  }).join('') || '<p class="dlv-none">No rider is on duty. A rider taps Off duty in the rider app to start.</p>') + '</div>';
+}
+/* the map fills the screen under the riders, with its key below it; on a narrow screen it is the CSS's height */
+function sizeMap(root) {
+  var side = root.querySelector('.dlv-side'), el = root.querySelector('.dlv-map'), list = root.querySelector('.dlv-orders');
+  if (!el || list.classList.contains('hidden')) return;
+  if (getComputedStyle(side).position !== 'sticky') { if (el._px) { el._px = 0; el.style.height = ''; } return; }
+  var fleet = root.querySelector('.dlv-fleet'), key = root.querySelector('.dlv-mapkey');
+  var top = list.getBoundingClientRect().top + window.scrollY + (fleet.offsetHeight ? fleet.offsetHeight + 10 : 0);
+  var h = Math.max(420, Math.round(window.innerHeight - top - key.offsetHeight - 36));
+  if (el._px !== h) { el._px = h; el.style.height = h + 'px'; }
+}
+window.addEventListener('resize', function () { var r = q && open_() && ui.view === 'orders' && box().querySelector('.dlv'); if (r) sizeMap(r); });
 function drawMap(root) {
   var el = root.querySelector('.dlv-map');
-  if (!ui.map) { ui.map = MAP.make(el, { key: q.mapsKey }); ui.fit = ''; }
-  var keep = [], m = ui.map;
+  put(root.querySelector('.dlv-fleet'), fleetHtml());
+  put(root.querySelector('.dlv-mapkey'), '<span class="k-shop">Branch</span><span class="k-home">Customer, red until a rider has it</span><span class="k-bike" style="--rc:#1F6FEB">' + badge(false) + 'Rider on the way</span>' +
+    '<span class="k-road">Road they are taking</span><span class="k-plan">Road from the shop, before they start</span><span class="k-old">Grey: no new location for 30 s</span>');
+  sizeMap(root);
+  if (!ui.map) { ui.map = MAP.make(el, { key: q.mapsKey, mapbox: q.mapbox, onPin: tapPin }); ui.fit = ''; }
+  var keep = [], m = ui.map, lines = {}, here = {};
   m.area(q.shop.area);
-  if (q.shop.branch) { m.pin('shop', { lat: q.shop.branch.lat, lng: q.shop.branch.lng, kind: 'shop', text: 'Fatman' }); keep.push('shop'); }
+  if (q.shop.branch) { m.pin('shop', { lat: q.shop.branch.lat, lng: q.shop.branch.lng, kind: 'shop', text: 'FatMan' }); keep.push('shop'); }
   q.orders.forEach(function (o) {
     if (o.service !== 'delivery' || o.status === 'placed') return;
-    if (o.pin) { m.pin('h' + o.id, { lat: o.pin.lat, lng: o.pin.lng, kind: 'home', text: name(o) }); keep.push('h' + o.id); }
-    if (o.fix) { m.pin('r' + o.id, { lat: o.fix.lat, lng: o.fix.lng, kind: 'rider', text: o.delivery.riderName.split(' ')[0], acc: o.fix.acc, old: now() - (q.now - o.fix.age) > 30000 }); keep.push('r' + o.id); }
+    here[o.id] = 1;
+    var c = withRider(o) ? colorOf(o.delivery.rider) : null, r = road(o);
+    if (o.pin) { m.pin('h' + o.id, { lat: o.pin.lat, lng: o.pin.lng, kind: 'home', color: c, text: name(o) }); keep.push('h' + o.id); }
+    if (r && r.pts) lines['l' + o.id] = { pts: r.pts, color: c, dash: !r.live };
+    if (o.fix && c && ['on_way', 'arrived'].indexOf(o.delivery.status) >= 0) {
+      m.pin('b' + o.id, { lat: o.fix.lat, lng: o.fix.lng, kind: 'bike', color: c, heading: heading(o), text: o.delivery.riderName.split(' ')[0], old: stale(o), glide: true });
+      keep.push('b' + o.id);
+    }
   });
-  m.keep(keep);
+  Object.keys(roads).forEach(function (id) { if (!here[id]) delete roads[id]; });
+  Object.keys(seen).forEach(function (id) { if (!here[id]) delete seen[id]; });
+  m.lines(lines); m.keep(keep);
   var sig = keep.join(); if (ui.fit !== sig) { ui.fit = sig; m.fit(); }
-  put(root.querySelector('.dlv-mapkey'), '<span class="k-shop">Branch</span><span class="k-home">Customer</span><span class="k-rider">Rider</span><span class="k-old">Rider, old location</span>');
+}
+/* a rider's chip or pin shows their order in the list */
+function follow(riderId) {
+  var mine = q.orders.filter(function (o) { return withRider(o) && o.delivery.rider === riderId; }), o = mine.filter(function (x) { return x.fix; })[0] || mine[0];
+  if (!o) { T.toast('Free, with no order. A rider is on the map only during a delivery.', 4000); return; }
+  if (o.fix && ui.map) ui.map.focus('b' + o.id); else T.toast('On the map once they tap Start delivery', 4000);
+  flash(o.id);
+}
+function tapPin(id) { var oid = id.slice(1); if ((id.charAt(0) === 'b' || id.charAt(0) === 'h') && byId(oid)) flash(oid); }
+function flash(id) {
+  var c = box().querySelector('.dlv-card[data-id="' + id + '"]'); if (!c) return;
+  c.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash');
 }
 /* what counts by the second */
 function seconds() {
@@ -334,7 +432,7 @@ function drawSetup(el) {
   $('dlvSetup').addEventListener('submit', function (ev) { ev.preventDefault(); saveSetup(); });
   $('dsBranch').addEventListener('change', function () { ui.draft.branch = readPlace(this.value); if (!ui.draft.branch && this.value.trim()) T.toast('Write it like 24.8000, 67.0600'); drawSetMap(true); });
   $('dsFile').addEventListener('change', function () { readFile(this); });
-  ui.setMap = MAP.make($('dsMap'), { key: q.mapsKey, onClick: function (p) {
+  ui.setMap = MAP.make($('dsMap'), { key: q.mapsKey, mapbox: q.mapbox, onClick: function (p) {
     if (ui.mode === 'branch') { ui.draft.branch = p; $('dsBranch').value = p.lat + ', ' + p.lng; mode('look'); }
     else if (ui.mode === 'area') ui.draft.area.push([p.lat, p.lng]);
     drawSetMap();
@@ -419,6 +517,7 @@ function act(a, el) {
   if (a === 'rider') { askRider(id); return; }
   if (a === 'rider-save') { saveRider(id, el); return; }
   if (a === 'cash') { takeCash(el); return; }
+  if (a === 'follow') { follow(v); return; }
   if (!o) { T.toast('This order changed a moment ago'); return; }
   if (a === 'accept') ask('accept', { id: id }, function (r) { bellAt = Date.now(); T.toast('Order #' + pad(r.no) + ' accepted'); T.sync(); }, el);
   else if (a === 'more') showMore(o);

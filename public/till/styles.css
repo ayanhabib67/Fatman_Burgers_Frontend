@@ -1636,6 +1636,40 @@ body[data-me="waiter"] [data-tab="stock"]{display:none!important}
 .dlv-mapkey .k-home::before{background:#D62E38}
 .dlv-mapkey .k-old::before{opacity:.4}
 .dlv-page{max-width:980px}
+/* the Delivery tab's orders: a list on the left and a big map with the riders on the right (29 Dec 2026) */
+#dlvC:has(.dlv-orders:not(.hidden)),.page-in:has(#oDelivery:not(.hidden) .dlv-orders:not(.hidden)){max-width:1840px}
+.dlv-top .dlv-seg{margin:0 0 0 auto}
+.dlv-top{margin-bottom:14px}
+.dlv-orders{grid-template-columns:minmax(340px,440px) minmax(0,1fr)}
+.dlv-side{display:flex;flex-direction:column;gap:10px}
+.dlv-map{height:max(460px,calc(100vh - var(--top-h) - 250px));height:max(460px,calc(100dvh - var(--top-h) - 250px))}
+.dlv-fleet:empty{display:none}
+.dlv-fleet-h{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.dlv-fleet-h b{font-size:17px}
+.dlv-fleet-h small{color:var(--mocha);font-size:13.5px;font-weight:600}
+.dlv-rides{display:flex;flex-wrap:wrap;gap:8px}
+.dlv-ride{flex:none;display:flex;align-items:center;gap:10px;max-width:330px;padding:6px 16px 6px 6px;border-radius:999px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--line);text-align:left;color:#141414}
+.dlv-ride:hover{box-shadow:inset 0 0 0 2px #141414}
+.dlv-ride.live{box-shadow:inset 0 0 0 2.5px var(--rc)}
+.dlv-ride.free{opacity:.85}
+.dlv-ride b{display:block;font-size:15px;line-height:1.2}
+.dlv-ride small{display:block;max-width:250px;overflow:hidden;font-size:13px;color:var(--mocha);white-space:nowrap;text-overflow:ellipsis}
+.dlv-bike{width:40px;height:40px;flex:none;overflow:visible}
+.dlv-none{font-size:14px;color:var(--mocha)}
+.dlv-card.has-rider{box-shadow:inset 6px 0 0 var(--rc),inset 0 0 0 1.5px var(--line);padding-left:24px}
+.dlv-card.has-rider.warn{box-shadow:inset 6px 0 0 var(--rc),inset 0 0 0 2px var(--berry)}
+.dlv-dot{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;background:var(--rc);box-shadow:0 0 0 2px #fff;vertical-align:0}
+.dlv-eta{font-weight:800;font-size:15px;color:#141414}
+.dlv-eta::before{content:'';display:inline-block;width:16px;height:4px;margin-right:8px;border-radius:2px;background:var(--rc,#141414);vertical-align:3px}
+.dlv-eta.plan{font-weight:600;color:var(--mocha)}
+.dlv-eta.plan::before{height:0;border-top:4px dotted var(--rc,#141414);border-radius:0;background:none}
+.dlv-card.flash{animation:dlvFlash 1.6s ease}
+@keyframes dlvFlash{0%,35%{background:#FFF1C2}100%{background:#fff}}
+.dlv-mapkey .k-bike::before{display:none}
+.dlv-mapkey .k-bike .dlv-bike{width:18px;height:18px;margin-right:6px;vertical-align:-4px}
+.dlv-mapkey .k-road::before,.dlv-mapkey .k-plan::before{width:18px;height:4px;border:0;border-radius:2px;background:#1F6FEB;vertical-align:3px}
+.dlv-mapkey .k-plan::before{height:0;border-top:4px dotted #1F6FEB;border-radius:0;background:none}
+.dlv-mapkey .k-old::before{background:#8C877B;opacity:1}
 .dlv-page .dlv-add{max-width:240px;margin-bottom:14px}
 .dlv-hint{margin-top:14px}
 .dlv-cash .pick{margin:12px 0}

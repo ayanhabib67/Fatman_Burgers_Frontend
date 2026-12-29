@@ -1,15 +1,19 @@
 /* FATMAN RIDER (26 Dec 2026). A rider's phone: their orders, the trip, the cash.
    What is on the screen comes from the server (/api/v1/rider/me) every few seconds. The phone keeps only the sign-in, and
    a tap that could not be sent yet; no customer is ever stored on it.
+   The order being worked on has a map in the page itself: the branch, the customer, the rider and the road between them
+   (Mapbox directions when there is a token, else a straight line). Before Start delivery the phone's place is only shown on
+   this phone and the road starts at the branch; nothing is sent.
    While a trip is on the road the page sends the phone's location every 5 to 10 seconds. A web page can only do that while
    it is open with the screen on, so the page keeps the screen awake and says so. */
 (function () {
 'use strict';
 var API = '/api/v1', KEY = 'fatman_rider', WAITING = 'fatman_rider_waiting';
 var app = document.getElementById('app'), dlg = document.getElementById('ask'), toastEl = document.getElementById('toast');
-var token = read(KEY), me = null, tab = 'orders', online = true, busy = false, map = null, known = null, install = null, mapsKey = null;
+var token = read(KEY), me = null, tab = 'orders', online = true, busy = false, map = null, known = null, install = null, mapsKey = null, mapbox = '';
 var pend = null; try { pend = JSON.parse(read(WAITING) || 'null'); } catch (e) {}
 var gps = { id: 0, state: '', pos: null, sentAt: 0, sentOk: 0, seq: 0, trip: '', busy: false, told: 0 }, lock = null;
+var rt = { key: '', pts: null, from: null, at: 0, busy: false, info: '' }, keyDone = false;   /* the road on the map */
 
 function read(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
 function keep(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
@@ -77,18 +81,23 @@ function flush() {
 
 /* ====== THE LOCATION ====== */
 function trip() { return me && me.jobs.filter(function (j) { return j.status === 'on_way' || j.status === 'arrived'; })[0] || null; }
+/* the order the map is for: the one on the road, else the first one the rider has taken */
+function focus() { return trip() || (me && me.jobs.filter(function (j) { return j.status !== 'assigned'; })[0]) || null; }
 function follow() {
   var j = trip();
-  if (!j) { stopGps(); return; }
-  if (gps.trip !== j.id + ':' + j.trip) { gps.trip = j.id + ':' + j.trip; gps.seq = j.seq; gps.sentOk = 0; }
-  gps.seq = Math.max(gps.seq, j.seq);
-  startGps(); awake();
+  if (!focus()) { stopGps(); return; }
+  if (j) {
+    if (gps.trip !== j.id + ':' + j.trip) { gps.trip = j.id + ':' + j.trip; gps.seq = j.seq; gps.sentOk = 0; }
+    gps.seq = Math.max(gps.seq, j.seq);
+    awake();
+  }
+  startGps();   /* sendFix sends nothing until the trip has started */
 }
 function startGps() {
   if (gps.id || gps.state === 'denied') return;
   if (!navigator.geolocation) { gps.state = 'unavailable'; return; }
   gps.state = 'waiting';
-  gps.id = navigator.geolocation.watchPosition(function (p) { gps.pos = p; gps.state = 'ok'; sendFix(); }, function (e) {
+  gps.id = navigator.geolocation.watchPosition(function (p) { gps.pos = p; gps.here = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; gps.state = 'ok'; sendFix(); paintGps(); }, function (e) {
     gps.state = e.code === 1 ? 'denied' : 'unavailable';
     if (e.code === 1) { navigator.geolocation.clearWatch(gps.id); gps.id = 0; }
     tellGps(true); draw();
@@ -114,7 +123,7 @@ function sendFix() {
 function nudge() {
   if (!gps.id || Date.now() - (gps.asked || 0) < 6000) return;
   gps.asked = Date.now();
-  navigator.geolocation.getCurrentPosition(function (p) { if (trip()) { gps.pos = p; gps.state = 'ok'; sendFix(); } }, function () {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 });
+  navigator.geolocation.getCurrentPosition(function (p) { if (trip()) { gps.pos = p; gps.here = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; gps.state = 'ok'; sendFix(); } }, function () {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 });
 }
 /* there is no new location: say why, so the restaurant sees "phone connected, no location" and not just silence */
 function tellGps(at_once) {
@@ -127,12 +136,42 @@ function awake() {
   navigator.wakeLock.request('screen').then(function (l) { lock = l; l.addEventListener('release', function () { lock = null; }); }).catch(function () {});
 }
 function paintGps() {
+  if (map && gps.here) map.pin('me', { lat: gps.here.lat, lng: gps.here.lng, kind: 'bike', color: '#141414', text: 'You', glide: true, acc: gps.here.acc });
+  routeFor(focus()); paintRoute();
   var el = document.getElementById('gps'), j = trip(); if (!el || !j) return;
   var a = gps.sentOk ? Date.now() - gps.sentOk : 0;
   el.className = 'gps' + (gps.state === 'denied' || !online ? ' off' : !gps.sentOk || a > 20000 ? ' old' : '');
   el.textContent = gps.state === 'denied' ? 'Location is switched off' : !online ? 'No connection: your location is not going out' : gps.state === 'unavailable' ? 'The phone cannot find its location' : !gps.sentOk ? 'Finding your location…' : a > 20000 ? 'Last location sent ' + ago(a) + ' ago' : 'Your location is being shared';
-  if (map && gps.last && !map.seen) { map.seen = true; setTimeout(function () { if (map) map.fit(); }, 0); }   /* once both are on the map, show both */
-  if (map && gps.last) map.pin('me', { lat: gps.last.lat, lng: gps.last.lng, kind: 'rider', text: 'You', acc: gps.last.acc, old: a > 30000 });
+}
+
+/* ====== THE ROAD ====== */
+/* from the branch until Start delivery, from the rider's own place after it; asked again after 200 m or 2 minutes */
+function routeFor(j) {
+  if (!j || !j.pin || !me || rt.busy || !keyDone) return;
+  var road = j.status === 'on_way' || j.status === 'arrived', from = road ? gps.here : (me.branch || gps.here);
+  if (!from) return;
+  var k = j.id + ':' + (road ? 'r' : 'b');
+  if (rt.key === k && rt.pts && !(rt.retry && Date.now() - rt.at > 15000) && (!road || (window.FATMAN_MAP.metres(rt.from, from) < 200 && Date.now() - rt.at < 120000))) return;
+  rt.busy = true; rt.key = k; rt.from = { lat: from.lat, lng: from.lng }; rt.at = Date.now(); rt.retry = false;
+  var to = j.pin, straight = [[from.lat, from.lng], [to.lat, to.lng]];
+  function done(pts, info) {
+    rt.busy = false; rt.pts = pts; rt.info = info;
+    if (map && map.for === j.id) { map.route(pts); if (!map.routed) { map.routed = true; map.fit(); } }
+    paintRoute();
+  }
+  function line() { rt.retry = !!mapbox; done(straight, (window.FATMAN_MAP.metres(from, to) / 1000).toFixed(1) + ' km in a straight line'); }
+  if (!mapbox) { line(); return; }
+  fetch('https://api.mapbox.com/directions/v5/mapbox/driving/' + from.lng + ',' + from.lat + ';' + to.lng + ',' + to.lat + '?geometries=geojson&overview=full&access_token=' + encodeURIComponent(mapbox), { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var r0 = d && d.routes && d.routes[0]; if (!r0) { line(); return; }
+      done(r0.geometry.coordinates.map(function (c) { return [c[1], c[0]]; }), (r0.distance / 1000).toFixed(1) + ' km · about ' + Math.max(1, Math.round(r0.duration / 60)) + ' min by road' + (road ? '' : ', from the branch'));
+    })
+    .catch(line);
+}
+function paintRoute() {
+  var el = document.getElementById('route'), f = focus();
+  if (el) el.textContent = f && rt.info && rt.key.indexOf(f.id + ':') === 0 ? rt.info : f && f.pin ? 'Finding the road…' : '';
 }
 
 /* ====== THE PAGE ====== */
@@ -171,19 +210,19 @@ function steps(j) {
     default: return (j.prepaid || j.collected ? b(j, 'deliver', 'Delivered', 'big') : b(j, 'cash', 'Cash received: ' + rs(j.cash), 'big cashb')) + (j.collected ? b(j, 'cash_undo', 'I did not get the cash', 'sub') : '');
   }
 }
-function card(j, now) {
+function card(j, now, withMap) {
   return '<article class="card' + (now ? ' now' : '') + '"><header><span class="no">' + no(j) + '</span><span class="st' + (now ? ' go' : '') + '">' + ST[j.status] + '</span></header>' +
     '<p class="who">' + esc(j.name) + '</p><p class="where">' + address(j) + '</p>' + (j.note ? '<p class="say">' + esc(j.note) + '</p>' : '') + (j.issue ? '<p class="pend">Problem reported. The restaurant is looking at it.</p>' : '') +
-    (now ? '<div class="map" id="map" data-for="' + j.id + '"></div><p class="gps" id="gps"></p>' : '') +
+    (now || withMap ? '<div class="map" id="map" data-for="' + j.id + '"></div><p class="route" id="route"></p>' + (now ? '<p class="gps" id="gps"></p>' : '') : '') +
     '<p class="cash"><span>' + (j.prepaid ? 'Paid already' : j.collected ? 'Cash taken' : 'Cash to take') + '</span><b>' + (j.prepaid ? 'Take nothing' : rs(j.cash)) + '</b></p>' +
-    (j.status === 'assigned' ? parcel(j) : '<div class="links"><a href="tel:' + esc(j.phone) + '">Call</a><a href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + j.pin.lat + ',' + j.pin.lng + '" target="_blank" rel="noopener">Directions</a></div>') +
+    (j.status === 'assigned' ? parcel(j) : '<div class="links one"><a href="tel:' + esc(j.phone) + '">Call ' + esc(j.name.split(' ')[0]) + '</a></div>' + (now || withMap ? '<a class="navlink" href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + j.pin.lat + ',' + j.pin.lng + '" target="_blank" rel="noopener">Want spoken turn-by-turn directions? Open Google Maps</a>' : '')) +
     steps(j) + (j.status === 'assigned' ? '' : (now ? '<div class="note warn">Keep this page open with the screen on. When the phone is locked or another app is open, Google Maps too, it stops sending your location until you come back here.</div>' : '') + '<details><summary>What is in the bag</summary>' + parcel(j) + '</details>') +
     (j.status === 'assigned' ? '' : b(j, 'issue', 'Report a problem', 'sub')) + '</article>';
 }
 function orders(j) {
-  var rest = me.jobs.filter(function (x) { return x !== j; });
+  var rest = me.jobs.filter(function (x) { return x !== j; }), f = focus();
   if (!me.jobs.length) return waiting() + '<div class="empty"><img src="/img/empty.png" alt=""><b>' + (me.rider.duty ? 'No orders yet' : 'You are off duty') + '</b>' + (me.rider.duty ? 'Keep this page open. It rings when an order comes.' : 'Tap Off duty at the top when you are ready to ride.') + '</div>';
-  return (j ? card(j, true) : '') + (rest.length && j ? '<h2>After this one</h2>' : '') + rest.map(function (x) { return card(x, false); }).join('');
+  return (j ? card(j, true) : '') + (rest.length && j ? '<h2>After this one</h2>' : '') + rest.map(function (x) { return card(x, false, x === f); }).join('');
 }
 function history_() {
   return '<h1>History</h1>' + (me.history.length ? me.history.map(function (h) {
@@ -198,13 +237,16 @@ function mine() {
     '<button type="button" class="btn" data-do="out">Sign out</button>';
 }
 function drawMap(el) {
-  var j = trip(); if (!j) return;
+  var j = byId(el.getAttribute('data-for')); if (!j) return;
   if (mapsKey === null) {   /* asked for once */
     mapsKey = '';
-    call('/maps-key', null, function (r) { mapsKey = r && r.key || ''; var e = document.getElementById('map'); if (mapsKey && e) drawMap(e); });
+    call('/maps-key', null, function (r) { mapsKey = r && r.key || ''; mapbox = r && r.mapbox || ''; keyDone = true; rt.key = ''; rt.pts = null; var e = document.getElementById('map'); if ((mapsKey || mapbox) && e) drawMap(e); });
   }
-  map = window.FATMAN_MAP.make(el, { key: mapsKey });
+  map = window.FATMAN_MAP.make(el, { key: mapsKey, mapbox: mapbox }); map.for = j.id;
+  if (me.branch) map.pin('shop', { lat: me.branch.lat, lng: me.branch.lng, kind: 'shop', text: 'FatMan' });
   if (j.pin) map.pin('home', { lat: j.pin.lat, lng: j.pin.lng, kind: 'home', text: esc(j.name.split(' ')[0]) });
+  if (gps.here) map.pin('me', { lat: gps.here.lat, lng: gps.here.lng, kind: 'bike', color: '#141414', text: 'You', glide: true, acc: gps.here.acc });
+  if (rt.pts && rt.key.indexOf(j.id + ':') === 0) { map.route(rt.pts); map.routed = true; }
   map.fit();
 }
 
