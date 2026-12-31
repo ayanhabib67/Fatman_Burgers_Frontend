@@ -1588,3 +1588,16 @@ body[data-me="waiter"] [data-tab="stock"]{display:none!important}
 @media (max-width:480px){
   .adv-quick{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* ---------- sales report (31 Dec 2026, reports.js) ---------- */
+.rp{display:grid;gap:16px}
+.rp-days{display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:12px}
+.rp-days input{width:100%;min-width:0;min-height:48px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit;color:var(--espresso)}
+.rp-go{display:grid;grid-template-columns:2fr 1fr;gap:10px;max-width:560px}
+.rp-go .btn{min-height:56px}
+.rp-go .btn:disabled{opacity:.55}
+.rp-note{font-weight:650;color:var(--matcha)}
+.rp-note:empty{display:none}
+.rp-note.bad{color:var(--danger)}
+.rp-in{padding-left:20px;display:grid;gap:6px;color:var(--mocha)}
+@media (max-width:520px){.rp-go{grid-template-columns:1fr}}
