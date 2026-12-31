@@ -590,7 +590,8 @@ input:focus,select:focus{outline:none;border-color:var(--espresso);box-shadow:0 
 /* the big profit figure belongs to the Today tab only */
 .owner[data-otab]:not([data-otab="today"]) .owner-main{display:none}
 .owner[data-otab]:not([data-otab="today"]) .owner-hero{padding-bottom:6px}
-@media (min-width:1116px){.owner-tabs{max-width:1044px;margin:16px auto 0}}
+@media (min-width:1116px){.owner-tabs{width:fit-content;min-width:min(1044px,calc(100% - 36px));max-width:calc(100% - 36px);margin:16px auto 0}}
+@media (min-width:761px) and (max-width:1200px){.owner-tabs{max-width:calc(100vw - 36px);overflow-x:auto;scrollbar-width:none}.owner-tabs button{flex:1 0 auto;padding:8px 7px;font-size:14.5px}}
 .owner-hero{background:linear-gradient(180deg,rgba(24,16,11,.6),rgba(24,16,11,.82)),url('/img/counter-dusk.jpg') center 60%/cover;color:#fff;padding:0 0 30px}
 .owner-top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px}
 .owner-top .top-day{color:#fff}
@@ -1717,3 +1718,16 @@ body[data-me="waiter"] [data-tab="stock"]{display:none!important}
   .with-dlv #bTabs button{flex:1 1 auto;justify-content:center;white-space:nowrap}
 }
 @media (max-width:880px) and (min-width:761px){.with-dlv #bTabs button{padding:8px 5px;font-size:14px;gap:4px}}
+
+/* ---------- sales report (31 Dec 2026, reports.js) ---------- */
+.rp{display:grid;gap:16px}
+.rp-days{display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:12px}
+.rp-days input{width:100%;min-width:0;min-height:48px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit;color:var(--espresso)}
+.rp-go{display:grid;grid-template-columns:2fr 1fr;gap:10px;max-width:560px}
+.rp-go .btn{min-height:56px}
+.rp-go .btn:disabled{opacity:.55}
+.rp-note{font-weight:650;color:var(--matcha)}
+.rp-note:empty{display:none}
+.rp-note.bad{color:var(--danger)}
+.rp-in{padding-left:20px;display:grid;gap:6px;color:var(--mocha)}
+@media (max-width:520px){.rp-go{grid-template-columns:1fr}}
