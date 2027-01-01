@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <link rel="preload" href="/fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/till/styles.css?v=20261231a">
+<link rel="stylesheet" href="/till/styles.css?v=20270101a">
 </head>
 <body>
 
@@ -570,8 +570,10 @@
           <div class="seg onDark" id="periodSeg" role="group" aria-label="Period">
             <button type="button" data-v="today" class="on">Today</button>
             <button type="button" data-v="month">This month</button>
+            <button type="button" data-v="last">Last month</button>
           </div>
-          <select id="periodMonth" class="month-pick" aria-label="See an earlier month"></select>
+          <select id="periodMonth" class="month-pick" aria-label="Custom month"></select>
+          <label class="day-pick"><span id="periodDayLbl">Custom date</span><input type="date" id="periodDay" aria-label="Custom date"></label>
         </div>
         <p class="hero-l">Net profit</p>
         <p class="hero-v"><b id="sNet" class="num">0</b> <span>PKR</span></p>
@@ -916,10 +918,10 @@
 <div id="receipt"></div>
 
 <!-- v: change it when config.js and app.js change together, so a browser never mixes an old one with a new one -->
-<script src="/till/config.js?v=20261231a"></script>
+<script src="/till/config.js?v=20270101a"></script>
 <script src="/till/tax.js"></script>
 <script src="/till/qr.js"></script>
-<script src="/till/app.js?v=20261231a"></script>
+<script src="/till/app.js?v=20270101a"></script>
 <script src="/till/gas.js"></script>
 <script src="/till/reviews.js"></script>
 <script src="/till/reports.js?v=20261231a"></script>
