@@ -1654,3 +1654,9 @@ body[data-me="waiter"] [data-tab="stock"]{display:none!important}
   .vn-pair{gap:10px}
   .vn-head .vn-btns,.vn-head .vn-btns .btn{width:100%}
 }
+
+/* the POS Admin tabs (1 Jan 2027): as wide as they need, on two lines where the screen is too narrow; a phone scrolls them */
+@media (min-width:761px){
+  .owner-tabs{width:fit-content;max-width:calc(100% - 36px);margin:16px auto 0;justify-self:center;flex-wrap:wrap;justify-content:center;border-radius:28px}
+  .owner-tabs button{flex:0 0 auto;padding:8px 12px}
+}
