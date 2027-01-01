@@ -131,7 +131,7 @@ function renderInForm() {
   /* made here is a stock move, not an expense: on the owner's side that is the inventory's own right */
   show('wghHow', it && !sc && (where === 'c' || T.can('pos.stock.receive')));
   show('wghScale', where === 'c' && (it ? sc : !come.q && S.list().some(function (x) { return kindOf(x).k === come.kind && onScale(x); })));
-  show('wghKgBox', sc); show('wghQtyBox', !sc); show('wghAmtBox', !made); show('wghSupBox', !!it && !made);
+  show('wghKgBox', sc); show('wghQtyBox', !sc); show('wghAmtBox', !made && !later(it)); show('wghSupBox', !!it && !made);
   /* paid with drawer cash: on at the counter, off on the owner's side; the tick is kept on each expense */
   show('wghTillBox', !!it && !made && S.fromTill);
   /* the first time an item comes in, what was there already is the starting point */
@@ -142,11 +142,13 @@ function renderInForm() {
   }
   put($('wghSups'), suppliers().map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join(''));
   $('wghFoot').textContent = !it ? '' : made ? 'Nothing was paid for it, so no expense is saved.'
-    : 'Saved as an expense too. ' + (paidTill() ? 'It comes off the cash in the drawer.' : onAccount(it) ? 'It goes on the vendor\'s account, to be paid later.' : 'The cash in the drawer stays the same.') + ' Keep the supplier\'s receipt.';
+    : 'Saved as an expense too. ' + (paidTill() ? 'It comes off the cash in the drawer.' : later(it) ? 'Only the ' + (sc ? 'weight' : 'quantity') + ' is needed. The price is set in POS Admin and it goes on the vendor\'s account.' : onAccount(it) ? 'It goes on the vendor\'s account, to be paid later.' : 'The cash in the drawer stays the same.') + ' Keep the supplier\'s receipt.';
   inNotes();
 }
 /* a vendor who brings this item on credit is paid later (vendors.js): what comes in goes on that account, not off the drawer */
 function onAccount(it) { return !!it && S.creditItems().indexOf(it.id) >= 0; }
+/* at the counter such goods are only weighed or counted in: POS Admin, Vendors sets what they cost */
+function later(it) { return where === 'c' && onAccount(it) && !paidTill(); }
 function usualTill() { $('wghTill').checked = where !== 'o' && !onAccount(chosen()); }
 function paidTill() { return S.fromTill && $('wghTill').checked; }
 function suppliers() {
@@ -185,7 +187,7 @@ function paintScale() {
   inNotes();
 }
 function inNotes() {
-  var it = chosen(), sc = weighed(it), s = scale(), live = s && s.live, a = parseFloat($('wghAmt').value), q = 0, u = it ? unitNow(it) : null, note = '';
+  var it = chosen(), sc = weighed(it), s = scale(), live = s && s.live, a = later(it) ? 0 : parseFloat($('wghAmt').value), q = 0, u = it ? unitNow(it) : null, note = '';
   if (sc) q = live ? kgQty(it, live.w) : 0; else if (it) q = r3((parseFloat($('wghQty').value) || 0) * u.m);
   $('wghKgNote').textContent = live ? (live.st ? 'From the scale.' : 'Settling, hold still.') : 'Waiting for the scale.';
   $('wghQtyNote').textContent = it && !sc && q > 0 && (u.m !== 1 || S.countMode(it.id)) && unitsOf(it).length > 1 ? 'That is ' + (it.unit === 'pcs' ? q.toLocaleString() + ' pcs' : amt(it, q)) + '.' : '';
@@ -216,7 +218,7 @@ function addIn() {
     q = r3((num0('wghQty') || 0) * u.m);
     if (!(q > 0)) { T.toast('Type how much ' + it.name.toLowerCase() + ' came'); $('wghQty').focus(); return; }
   }
-  var a = made ? 0 : Math.round(num0('wghAmt') || 0), cost = S.unitCost(it);
+  var a = made || later(it) ? 0 : Math.round(num0('wghAmt') || 0), cost = S.unitCost(it);
   if (a < 0 || (sc && !a && (paidTill() || !onAccount(it)))) { T.toast('Type what was paid for the ' + it.name.toLowerCase()); $('wghAmt').focus(); return; }
   /* a slip of the finger, 100 packs for 10: worth one question */
   if (a && cost && (a / q > cost * 3 || a / q < cost / 3) &&
@@ -239,7 +241,7 @@ function addIn() {
     if (sc) come.last = { kg: kg, at: Date.now() };
     come.sel = 0; come.eid = 0; clearIn(true); usualTill();
     S.refresh();
-    T.toast((sc ? kgText(kg) + ' kg' : amt(it, q)) + ' of ' + it.name.toLowerCase() + ' added to stock' + (!made && !a ? '. The price can be added later.' : ''));
+    T.toast((sc ? kgText(kg) + ' kg' : amt(it, q)) + ' of ' + it.name.toLowerCase() + ' added to stock' + (!made && !a && !later(it) ? '. The price can be added later.' : ''));
   }
   if (a && paidTill() && S.needsOk('expense')) { come.eid = S.newId(); S.approve('expense', come.eid, a, 'Paid from the drawer: ' + it.name + ', ' + amt(it, q) + ', ' + n0(a) + ' PKR', save); return; }
   save();

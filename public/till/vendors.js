@@ -16,6 +16,7 @@ var ERR = {
   bad_amount: 'Type the amount that was paid.', bad_day: 'Pick the day it was paid, today or earlier.', bad_period: 'Pick both dates of the period, the first one first.',
   bad_limit: 'Type the credit limit.', bad_warn: 'The reminder has to start above 0 and not above the limit.', bad_opening: 'Type what was already owed, or 0.',
   bad_since: 'Pick the day to count from, today or earlier.', no_items: 'Pick what this vendor brings.', item_taken: 'Another credit vendor already brings one of these items.',
+  bad_rate: 'Type the rate.', bad_cost: 'Type what this delivery cost.', not_theirs: 'This vendor does not bring that item.', no_delivery: 'That delivery is not there any more.',
   no_material: 'Type what was received.', bad_qty: 'Type how much was received.', bad_method: 'Pick how it was paid.', no_payer: 'Type who made the payment.'
 };
 /* the field each mistake belongs to */
@@ -74,11 +75,71 @@ function creditBox(v, c) {
     (c.level ? '<span class="vn-chip hot">' + (c.level === 'over' ? 'Limit reached, pay now' : 'Time to pay') + '</span>' : '') + '</div>' + bar(c, v.limit) +
     '<p>' + esc('Limit ' + n0(v.limit) + ', ' + room(c, v.limit) + '. Reminder from ' + n0(v.warnAt) + '.') + '</p>' +
     '<p class="hint">' + esc('Since ' + date(v.since) + ': ' + n0(v.opening) + ' owed at the start, ' + n0(c.brought) + ' came in, ' + n0(c.payments) + ' paid.') + '</p>' +
-    (c.noPrice ? '<p class="vn-warn">' + esc(unpriced(c)) + '. Add the price under Inventory, Stock came in.</p>' : '') + '</div>';
+    (c.noPrice ? '<p class="vn-warn">' + esc(unpriced(c)) + '. ' + (may('edit') ? 'Set the rate below and they are priced by it.' : 'The rate has to be set.') + '</p>' : '') + '</div>';
+}
+/* ====== WHAT THE GOODS COST ======
+   The counter only weighs the goods in; the rate set here prices each delivery as it arrives. */
+function item(sid) { return T.stock.byId(sid); }
+function measure(sid) {   /* what a rate is for: {per: how many of the item's own unit, unit: the word} */
+  var u = (item(sid) || {}).unit;
+  return u === 'g' ? { per: 1000, unit: 'kg' } : u === 'ml' ? { per: 1000, unit: 'litre' } : { per: 1, unit: u === 'kg' ? 'kg' : !u || u === 'pcs' ? 'piece' : u };
+}
+function itemName(sid) { var n = (item(sid) || {}).name || 'Removed item'; return n.charAt(0).toUpperCase() + n.slice(1); }
+function rateOf(v, sid) { return (v.rates || []).filter(function (r) { return r.s === sid; })[0] || null; }
+function money2(n) { return num(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function rateSaid(r) { return money2(r.rate) + ' per ' + r.unit; }
+function weight(d) { var m = measure(d.s), q = d.q / m.per; return q.toLocaleString('en-US', { maximumFractionDigits: 3 }) + ' ' + m.unit + (m.unit === 'piece' && q !== 1 ? 's' : ''); }
+function waitingFor(sid) { return ((s.hist[s.id] || {}).came || []).filter(function (d) { return d.s === sid && d.owed && d.noPrice; }); }
+function ratesBox(v) {
+  return '<h2 class="h">Rate</h2><div class="rows">' + v.items.map(function (sid) {
+    var r = rateOf(v, sid);
+    return '<div class="row' + (r ? '' : ' unpaid') + '"><div class="row-main"><h3>' + esc(itemName(sid)) + '</h3><p>' + (r ? 'Each delivery is priced at this rate when it arrives' : 'No rate yet, so deliveries wait for a price') + '</p></div>' +
+      '<div class="row-side">' + (r ? '<span class="row-amt">' + esc(money2(r.rate)) + '<small>PKR per ' + esc(r.unit) + '</small></span>' : '') +
+      (may('edit') ? '<button type="button" class="btn sm ' + (r ? 'secondary' : 'primary') + '" data-vn="rate" data-id="' + sid + '">' + (r ? 'Change' : 'Set the rate') + '</button>' : '') + '</div></div>';
+  }).join('') + '</div>';
+}
+function askRate(v, sid) {
+  var r = rateOf(v, sid), m = measure(sid), n = waitingFor(sid).length;
+  T.openModal('<h2 id="modalTitle">Rate of ' + esc(itemName(sid)) + '</h2><label for="vnRate">PKR per ' + esc(m.unit) + '</label>' + input('vnRate', 'number', r ? r.rate : '', 'inputmode="decimal" min="0" step="any" placeholder="0"') +
+    '<p>' + (n ? (n === 1 ? '1 delivery is waiting for a price and gets' : n + ' deliveries are waiting for a price and get') + ' this rate too. ' : '') + 'Deliveries that already have a price stay as they are.</p>' +
+    '<p class="vn-note bad" id="vnBadV" role="alert"></p><div class="modal-actions"><button type="button" class="btn secondary" data-act="close-modal">Cancel</button><button type="button" class="btn primary" data-vn="rate-save" data-id="' + sid + '">Save the rate</button></div>');
+}
+function saveRate(btn) {
+  var sid = num(btn.getAttribute('data-id')), m = measure(sid), rate = num($('vnRate').value), id = s.id;
+  if (!(rate > 0)) { say(ERR.bad_rate); $('vnRate').focus(); return; }
+  btn.disabled = true;
+  call('pos_vendor_rate', { vendor: id, s: sid, rate: rate, per: m.per, unit: m.unit }, function (bad, j) {
+    btn.disabled = false;
+    if (bad) { say(bad); return; }
+    T.closeModal(); T.toast('Rate saved' + (j.priced ? ', ' + (j.priced === 1 ? '1 delivery' : j.priced + ' deliveries') + ' priced' : ''));
+    load(); loadHist(id);
+  });
+}
+function delivery(id) { return ((s.hist[s.id] || {}).came || []).filter(function (d) { return d.id === id; })[0] || null; }
+function askCost(v, d) {
+  var m = measure(d.s), r = rateOf(v, d.s), q = d.q / m.per, rate = d.noPrice ? (r ? r.rate : '') : q ? Math.round(d.amount / q * 100) / 100 : '';
+  T.openModal('<h2 id="modalTitle">' + (d.noPrice ? 'Price this delivery' : 'Correct this delivery') + '</h2><p>' + esc(itemName(d.s) + ', ' + weight(d) + ', came in ' + date(d.day) + (d.by ? ', by ' + d.by : '')) + '.</p>' +
+    '<div class="vn-pair">' + field('vnDRate', 'PKR per ' + esc(m.unit), input('vnDRate', 'number', rate, 'inputmode="decimal" min="0" step="any" data-q="' + q + '"')) +
+    field('vnDAmt', 'Cost in all, PKR', input('vnDAmt', 'number', d.noPrice ? (rate ? Math.round(rate * q) : '') : d.amount, 'inputmode="numeric" min="0" step="1" data-q="' + q + '"')) + '</div>' +
+    '<label class="check"><input type="checkbox" id="vnDTill"' + (d.owed ? '' : ' checked') + '> Paid with cash from the drawer, so it is not owed</label>' +
+    '<p>This changes only this delivery. Its cost in Expenses changes with it' + (d.owed ? '' : ', and without the tick it no longer comes off that day\'s drawer') + '.</p>' +
+    '<p class="vn-note bad" id="vnBadV" role="alert"></p><div class="modal-actions"><button type="button" class="btn secondary" data-act="close-modal">Cancel</button><button type="button" class="btn primary" data-vn="cost-save" data-id="' + esc(d.id) + '">Save</button></div>');
+}
+function saveCost(btn) {
+  var a = Math.round(num($('vnDAmt').value)), id = s.id;
+  if (!(a > 0)) { say(ERR.bad_cost); $('vnDAmt').focus(); return; }
+  btn.disabled = true;
+  call('pos_vendor_price', { vendor: id, id: btn.getAttribute('data-id'), amount: a, till: $('vnDTill').checked }, function (bad) {
+    btn.disabled = false;
+    if (bad) { say(bad); return; }
+    T.closeModal(); T.toast('Delivery saved'); load(); loadHist(id);
+  });
 }
 function cameRow(d) {
-  return '<div class="row' + (d.owed && d.noPrice ? ' unpaid' : '') + '"><div class="row-main"><h3>' + esc(d.name) + '</h3><p>' + esc(date(d.day) + (d.by ? ', by ' + d.by : '') + (d.owed ? '' : ' · paid from the drawer, not owed')) + '</p></div>' +
-    '<div class="row-side">' + (d.noPrice ? '<span class="badge Unpaid">no price yet</span>' : '<span class="row-amt">' + n0(d.amount) + '</span>') + '</div></div>';
+  var m = measure(d.s), q = d.q / m.per;
+  return '<div class="row' + (d.owed && d.noPrice ? ' unpaid' : '') + '"><div class="row-main"><h3>' + esc(date(d.day)) + ' <span class="num">' + esc(weight(d)) + '</span></h3><p>' + esc(itemName(d.s) + (!d.noPrice && q ? ' · ' + n0(d.amount / q) + ' per ' + m.unit : '') + (d.by ? ', by ' + d.by : '') + (d.owed ? '' : ' · paid from the drawer, not owed')) + '</p></div>' +
+    '<div class="row-side">' + (d.noPrice ? '<span class="badge Unpaid">no price yet</span>' : '<span class="row-amt">' + n0(d.amount) + '</span>') +
+    (may('change') ? '<button type="button" class="btn sm ' + (d.owed && d.noPrice ? 'primary' : 'secondary') + '" data-vn="cost" data-id="' + esc(d.id) + '">' + (d.noPrice ? 'Price' : 'Edit') + '</button>' : '') + '</div></div>';
 }
 /* at sign-in: every vendor that has reached its reminder, until it is paid down */
 function due(tok) {
@@ -156,8 +217,8 @@ function drawVendor() {
   out += '<div class="stats"><div class="stat"><span class="stat-l">Paid in all</span><b class="num">' + n0(total) + '</b><span class="stat-note">PKR, ' + plural(h.rows.length, 'payment') + '</span></div>' +
     (last ? '<div class="stat"><span class="stat-l">Last payment</span><b class="num">' + n0(last.amount) + '</b><span class="stat-note">' + esc(date(last.day)) + '</span></div>' +
       '<div class="stat"><span class="stat-l">Paid up to</span><b class="num">' + esc(date(h.rows.reduce(function (m, r) { return r.to > m ? r.to : m; }, ''), false)) + '</b><span class="stat-note">the last day any payment covers</span></div>' : '') + '</div>';
-  return out + '<h2 class="h">Payment history</h2>' + (h.rows.map(payRow).join('') || T.stock.none('No payments to ' + v.name + ' yet')) +
-    (h.credit ? '<h2 class="h">What came in</h2><div class="rows">' + (h.came.map(cameRow).join('') || T.stock.none('Nothing came in since ' + date(v.since))) + '</div>' : '');
+  return out + (h.credit ? ratesBox(v) + '<h2 class="h">What came in</h2><div class="rows">' + (h.came.map(cameRow).join('') || T.stock.none('Nothing came in since ' + date(v.since))) + '</div>' : '') +
+    '<h2 class="h">Payment history</h2>' + (h.rows.map(payRow).join('') || T.stock.none('No payments to ' + v.name + ' yet'));
 }
 
 /* ====== ENTERING A PAYMENT ====== */
@@ -243,7 +304,7 @@ function creditFields(v) {
     field('vnWarn', 'Remind from, PKR', input('vnWarn', 'number', on ? v.warnAt : '', 'inputmode="numeric" min="1" placeholder="400000"')) +
     field('vnSince', 'Count from', input('vnSince', 'date', on ? v.since : s.today, 'max="' + esc(s.today) + '"')) +
     field('vnOpen', 'Already owed then, PKR', input('vnOpen', 'number', on ? v.opening : 0, 'inputmode="numeric"')) + '</div>' +
-    '<p>What they bring. When it comes in on the till, its cost is added to what is owed.</p><div class="vn-items">' +
+    '<p>What they bring. When it comes in on the till, its cost is added to what is owed. Set the rate on the vendor\'s page.</p><div class="vn-items">' +
     T.stock.list().slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (it) {
       return '<label class="check"><input type="checkbox" data-vnitem="' + num(it.id) + '"' + (has.indexOf(it.id) >= 0 ? ' checked' : '') + '> ' + esc(it.name) + '</label>';
     }).join('') + '</div></div>';
@@ -323,6 +384,10 @@ function act(name, el) {
     case 'edit': if (payment(id)) openPay(s.id, payment(id)); break;
     case 'back': s.form = null; s.view = s.back; draw(); break;
     case 'method': s.form.method = el.getAttribute('data-v'); $('vnBad').textContent = ''; paint(); break;
+    case 'rate': askRate(vendor(s.id), num(id)); break;
+    case 'rate-save': saveRate(el); break;
+    case 'cost': if (delivery(id)) askCost(vendor(s.id), delivery(id)); break;
+    case 'cost-save': saveCost(el); break;
     case 'vendor-edit': askVendor(vendor(s.id)); break;
     case 'vendor-save': saveVendor(el); break;
     case 'vendor-del': removeVendor(); break;
@@ -337,6 +402,9 @@ document.addEventListener('click', function (ev) {
 document.addEventListener('submit', function (ev) { if (ev.target.id === 'vnForm') { ev.preventDefault(); savePay(); } });
 document.addEventListener('input', function (ev) {
   if (ev.target.id === 'vnCr') { $('vnCrBox').classList.toggle('hidden', !ev.target.checked); return; }
+  /* the rate and the cost in all are one thing said two ways */
+  if (ev.target.id === 'vnDRate') { $('vnDAmt').value = Math.round(num(ev.target.value) * ev.target.getAttribute('data-q')) || ''; return; }
+  if (ev.target.id === 'vnDAmt') { $('vnDRate').value = Math.round(num(ev.target.value) / ev.target.getAttribute('data-q') * 100) / 100 || ''; return; }
   if (ev.target.id === 'vnFind') { s.find = ev.target.value; $('vnRows').innerHTML = rowsHtml(); return; }
   if (!ev.target.closest || !ev.target.closest('#vnForm')) return;
   $('vnBad').textContent = '';
