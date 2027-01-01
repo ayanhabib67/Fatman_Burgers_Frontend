@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { hrClient } from '@/shared/api/hrClient';
 import { useHrAuth } from '@/shared/hr/HrAuthContext';
 import { toast } from '@/shared/components/Toast';
+import { MonthReport } from '@/modules/hr/components/AttendanceReport';
 import { Avatar, CountUp, Empty, fmtTime } from '@/shared/components/ui';
 import { fmtDay, todayYmd } from '@/modules/hr/lib/attendance';
 
@@ -161,6 +162,8 @@ export default function HrHomePage() {
           <Tile i={4} to="/hr/timesheets/me" tone="red" value={dash?.monthSummary?.absent ?? 0} label="Absent" />
         </div>
       )}
+
+      {can('hr.attendance') ? <MonthReport /> : null}
 
       {isAdmin ? (
         <div className="grid gap-[22px] lg:grid-cols-[1.6fr_1fr]">

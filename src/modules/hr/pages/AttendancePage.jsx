@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { hrClient } from '@/shared/api/hrClient';
 import { toast } from '@/shared/components/Toast';
+import { MonthReport } from '@/modules/hr/components/AttendanceReport';
 import { Avatar, BigTime, CountUp, Empty, fmtHours } from '@/shared/components/ui';
-import { KINDS, addDays, dayKind, dayTags, fmtDay, isInsideNow, todayYmd, workedMinutes } from '@/modules/hr/lib/attendance';
+import { KINDS, addDays, dayKind, dayTags, fmtDay, isInsideNow, monthOf, todayYmd, workedMinutes } from '@/modules/hr/lib/attendance';
 
 const FILTERS = [
   { key: 'came', label: 'Came in', tone: 'green', test: (r) => ['present', 'late', 'early', 'half'].includes(r.kind) },
@@ -160,6 +161,8 @@ export default function AttendancePage() {
           </button>
         ) : null}
       </div>
+
+      <MonthReport key={workDate.slice(0, 7)} start={monthOf(workDate)} />
 
       {!employees ? (
         <div className="att-list">

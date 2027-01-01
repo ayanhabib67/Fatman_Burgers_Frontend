@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { hrClient } from '@/shared/api/hrClient';
 import { useHrAuth } from '@/shared/hr/HrAuthContext';
 import { toast } from '@/shared/components/Toast';
+import { ReportButton } from '@/modules/hr/components/AttendanceReport';
 import { Avatar, CountUp, Empty, fmtHours, fmtTime } from '@/shared/components/ui';
 import {
   fmtDay,
@@ -178,6 +179,11 @@ export default function EmployeeAttendancePage() {
               ›
             </button>
           </div>
+          {employeeId ? (
+            <ReportButton month={month} employeeId={employeeId}>
+              Download PDF
+            </ReportButton>
+          ) : null}
           {can('hr.attendance') ? (
             <Link to="/hr/attendance" className="btn-ghost">
               ← Attendance
