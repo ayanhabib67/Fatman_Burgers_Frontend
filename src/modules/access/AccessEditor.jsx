@@ -114,9 +114,12 @@ function PickPerson({ staff, onPick }) {
   );
 }
 
+const tidy = (s) => String(s || '').trim().replace(/\s+/g, ' ');
+
 export default function AccessEditor({ data, person, onClose, onSaved }) {
   const isNew = !person;
   const [who, setWho] = useState(person || null);
+  const [name, setName] = useState(person?.name || '');
   const [email, setEmail] = useState(person?.email || '');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState(person?.role || '');
@@ -126,8 +129,10 @@ export default function AccessEditor({ data, person, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
-  const before = useMemo(() => JSON.stringify([person?.email || '', person?.role || '', [...(person?.perms || [])].sort(), person?.waiterId || '']), [person]);
-  const dirty = isNew ? Boolean(who) : before !== JSON.stringify([email, role, [...on].sort(), waiterId]);
+  const newName = tidy(name);
+  const shownName = isNew ? who?.name : newName || who.name;
+  const before = useMemo(() => JSON.stringify([tidy(person?.name), person?.email || '', person?.role || '', [...(person?.perms || [])].sort(), person?.waiterId || '']), [person]);
+  const dirty = isNew ? Boolean(who) : before !== JSON.stringify([newName, email, role, [...on].sort(), waiterId]);
 
   const close = useCallback(() => (dirty ? setLeaving(true) : onClose()), [dirty, onClose]);
   useEffect(() => {
@@ -156,15 +161,15 @@ export default function AccessEditor({ data, person, onClose, onSaved }) {
   const pages = data.departments.reduce((n, d) => n + pagesOn(d, on).length, 0);
   const actions = on.size - pages;
   const waiter = data.departments.find((d) => d.key === 'waiter');
-  const sameName = data.waiters.find((w) => w.name.toLowerCase() === who?.name.toLowerCase());
+  const sameName = data.waiters.find((w) => w.name.toLowerCase() === shownName?.toLowerCase());
 
   const save = async () => {
     setBusy(true);
     try {
       const body = { email: email.trim(), role: role || 'Custom', perms: [...on], waiterId };
       if (isNew) await hrClient.post('/access', { ...body, employeeId: who.id, password });
-      else await hrClient.patch(`/access/${who.id}`, body);
-      toast(isNew ? `${who.name} can sign in now` : `${who.name} saved. It works from now on.`);
+      else await hrClient.patch(`/access/${who.id}`, newName === tidy(person.name) ? body : { ...body, name: newName });
+      toast(isNew ? `${who.name} can sign in now` : `${shownName} saved. It works from now on.`);
       onSaved(isNew ? { name: who.name, email: email.trim(), password } : null);
     } catch (err) {
       toast(err.message, 'error');
@@ -178,7 +183,7 @@ export default function AccessEditor({ data, person, onClose, onSaved }) {
         <header className="ax-drawer-h">
           {who ? <Avatar name={who.name} src={who.photoUrl} size={54} /> : null}
           <div className="min-w-0">
-            <h3>{who ? who.name : 'Give access'}</h3>
+            <h3>{who ? shownName : 'Give access'}</h3>
             <p>{who ? (isNew ? 'New sign-in' : who.email) : 'Who is it for?'}</p>
           </div>
           {isNew && who ? (
@@ -197,7 +202,13 @@ export default function AccessEditor({ data, person, onClose, onSaved }) {
           <>
             <div className="ax-cols">
               <div className="ax-form">
-                <div className={`ax-login${isNew ? ' two' : ''}`}>
+                <div className="ax-login">
+                  {isNew ? null : (
+                    <label>
+                      <span className="field-label">Name</span>
+                      <input className="field-input" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+                    </label>
+                  )}
                   <label>
                     <span className="field-label">Email to sign in with</span>
                     <input className="field-input" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -237,7 +248,7 @@ export default function AccessEditor({ data, person, onClose, onSaved }) {
                         <label className="ax-wname">
                           <span>Name on their orders</span>
                           <select className="sel" value={waiterId} onChange={(e) => setWaiterId(e.target.value)}>
-                            {sameName ? null : <option value="">{who.name} (new waiter)</option>}
+                            {sameName ? null : <option value="">{shownName} (new waiter)</option>}
                             {sameName ? <option value="">{sameName.name}</option> : null}
                             {data.waiters
                               .filter((w) => w.id !== sameName?.id || waiterId === w.id)
@@ -253,7 +264,7 @@ export default function AccessEditor({ data, person, onClose, onSaved }) {
                   ))}
                 </div>
               </div>
-              <AccessPreview departments={data.departments} on={on} name={who.name} />
+              <AccessPreview departments={data.departments} on={on} name={shownName} />
             </div>
             <footer className="ax-foot">
               <p>
@@ -263,7 +274,7 @@ export default function AccessEditor({ data, person, onClose, onSaved }) {
               <button type="button" className="btn-ghost" onClick={close}>
                 Cancel
               </button>
-              <button type="button" className="btn-gold" disabled={busy || !pages || !email.trim() || (isNew && password.length < 6) || !dirty} onClick={save}>
+              <button type="button" className="btn-gold" disabled={busy || !pages || !email.trim() || (!isNew && !newName) || (isNew && password.length < 6) || !dirty} onClick={save}>
                 {busy ? 'Saving…' : isNew ? 'Give access' : 'Save'}
               </button>
             </footer>
