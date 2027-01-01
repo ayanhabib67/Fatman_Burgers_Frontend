@@ -1608,3 +1608,49 @@ body[data-me="waiter"] [data-tab="stock"]{display:none!important}
 .rp-note.bad{color:var(--danger)}
 .rp-in{padding-left:20px;display:grid;gap:6px;color:var(--mocha)}
 @media (max-width:520px){.rp-go{grid-template-columns:1fr}}
+
+/* ---------- vendors and their payments (1 Jan 2027, vendors.js) ---------- */
+.vn-btns{display:flex;gap:8px;flex-wrap:wrap}
+.vn-row{width:100%;text-align:left;min-height:68px;padding:12px 18px}
+.vn-row:hover{box-shadow:inset 0 0 0 1.5px var(--espresso)}
+.vn-name{display:block;font-size:17px;overflow-wrap:anywhere}
+.vn-sub{display:block;font-size:14px;color:var(--mocha);overflow-wrap:anywhere}
+.vn-row .row-amt small{color:var(--mocha)}
+.vn-find{margin:12px 0 0}
+.vn-find + .rows{margin-top:12px}
+.vn-foot{margin-top:14px}
+.btn.vn-back{margin-top:18px;padding-left:0}
+.vn-head a{color:inherit}
+.vn-head{margin-top:8px;align-items:flex-start}
+.vn-head .h{font-size:26px;overflow-wrap:anywhere}
+.vn-pay-h{margin-top:8px}
+.vn-note{font-weight:650}
+.vn-note.bad{color:var(--danger)!important}
+.vn-note:empty,.vn-warn:empty{display:none}
+.vn-warn{margin-top:10px;padding:10px 14px;border-radius:12px;background:var(--amber-wash);color:var(--amber);font-size:14.5px;font-weight:600}
+.vn-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 16px;max-width:760px}
+.vn-form .wide{grid-column:1/-1}
+.vn-form input[type=date]{width:100%;min-width:0;min-height:48px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+.vn-form .hint{min-height:1.4em}
+.vn-set{border:0;padding:0;margin:0;min-width:0}
+.vn-set legend{margin-bottom:8px;padding:0}
+.vn-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.vn-go{display:grid;gap:10px}
+.vn-pay{margin-bottom:12px;padding:18px 20px}
+.vn-pay-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.vn-pay-top>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.vn-pay-top h3{font-size:17px;font-weight:700}
+.vn-pay-top .num{font-size:24px;line-height:1.1;white-space:nowrap}
+.vn-pay-top .num small{font-family:var(--body);font-size:13px;font-weight:600;color:var(--mocha)}
+.vn-chip{padding:3px 10px;border-radius:999px;background:var(--sky-mist);font-size:13px;font-weight:700}
+.vn-dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 18px;margin:14px 0 10px}
+.vn-dl dt{font-size:13px;color:var(--mocha);font-weight:600}
+.vn-dl dd{margin:0;font-size:15.5px;font-weight:600;overflow-wrap:anywhere}
+.vn-pay-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:var(--mocha)}
+.vn-pay-foot .btn{min-height:44px}
+.vn-del{color:var(--danger)}
+@media (max-width:560px){
+  .vn-form{grid-template-columns:minmax(0,1fr)}
+  .vn-pair{gap:10px}
+  .vn-head .vn-btns,.vn-head .vn-btns .btn{width:100%}
+}

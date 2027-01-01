@@ -4285,10 +4285,11 @@ function showOTab(t) {
   [].forEach.call($('oTabs').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-otab') === t); });
   if (t === 'pass') renderPass(); if (t === 'settings') { renderStaff(); loadLog(); loadWaiterPins(); renderKitchenOwner(); } if (t === 'deals') loadDeals(); if (t === 'gas' && window.FATMAN_GAS) window.FATMAN_GAS.tab(); if (t === 'reviews' && window.FATMAN_REVIEWS) window.FATMAN_REVIEWS.tab();
   if (t === 'reports' && window.FATMAN_REPORTS) window.FATMAN_REPORTS.tab();
+  if (t === 'vendors' && window.FATMAN_VENDORS) window.FATMAN_VENDORS.tab();
   if (t === 'stock') renderStock();
   if (window.FATMAN_ADV) window.FATMAN_ADV.show(t);
   if (t === 'credit') { placeCreditView(false); if (creditMonth && creditMonth !== curMonth() && creditHist.month !== creditMonth) loadCreditMonth(creditMonth); else renderCredit(); }
-  ['today', 'pass', 'accounts', 'credit', 'advance', 'days', 'deals', 'stock', 'shelf', 'settings', 'gas', 'reviews', 'reports'].forEach(function (k) {
+  ['today', 'pass', 'accounts', 'credit', 'advance', 'vendors', 'days', 'deals', 'stock', 'shelf', 'settings', 'gas', 'reviews', 'reports'].forEach(function (k) {
     var el = $('o' + k.charAt(0).toUpperCase() + k.slice(1)); if (el) el.classList.toggle('hidden', k !== t);
   });
   window.scrollTo(0, 0);
@@ -6963,6 +6964,7 @@ function init() {
 window.FATMAN_TILL = {
   $: $, api: api, token: token, can: can, esc: esc, toast: toast, openModal: openModal, closeModal: closeModal, showOTab: showOTab,
   role: function () { return authRole(); }, otab: function () { return ui.otab; },
+  me: function () { return acct && !acct.super ? acct.name : ''; },   /* the person's name; nobody in particular for the super admin */
   onWeigh: function () { if (window.FATMAN_STOCK) window.FATMAN_STOCK.paintScale(); },
   /* the inventory (stock.js, 25 Dec 2026) reads the books and saves to them through these */
   stock: {
