@@ -32,6 +32,9 @@ export default defineConfig({
           if (pathOnly === '/menu' || pathOnly === '/menu/') {
             req.url = '/menu/index.html' + qs;
           }
+          if (pathOnly === '/rider' || pathOnly === '/rider/') {
+            req.url = '/rider/index.html' + qs;
+          }
           next();
         });
       },
@@ -54,6 +57,9 @@ export default defineConfig({
           }
           if (pathOnly === '/menu' || pathOnly === '/menu/') {
             req.url = '/menu/index.html' + qs;
+          }
+          if (pathOnly === '/rider' || pathOnly === '/rider/') {
+            req.url = '/rider/index.html' + qs;
           }
           next();
         });

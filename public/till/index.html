@@ -13,7 +13,8 @@
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <link rel="preload" href="/fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/till/styles.css?v=20270101h">
+<link rel="stylesheet" href="/till/styles.css?v=20270101h-dlv">
+<link rel="stylesheet" href="/till/map.css?v=20261229e">
 </head>
 <body>
 
@@ -152,6 +153,7 @@
     <nav class="tabs" id="bTabs" aria-label="Sections">
       <button type="button" data-tab="sell" class="on">Sell</button>
       <button type="button" data-tab="orders">Orders <b id="tabUnpaid" class="tab-badge hidden">0</b></button>
+      <button type="button" data-tab="delivery" id="dlvTabBtn" class="hidden">Delivery <b id="tabDlv" class="tab-badge hidden">0</b></button>
       <button type="button" data-tab="till">Till</button>
       <button type="button" data-tab="stock" id="stockTabBtn">Stock &amp; Expenses</button>
       <button type="button" data-tab="credit" id="creditTabBtn">Credit</button>
@@ -339,6 +341,7 @@
 
   <!-- CREDIT (14 Dec 2026): staff credit on the counter, behind the Credit PIN -->
   <!-- ADVANCE and SHERAZ (25 Dec 2026): cash out of the drawer, kept by name. advance.js draws both. -->
+  <section id="tabDelivery" class="page hidden"><div class="page-in" id="dlvC"></div></section>
   <section id="tabAdvance" class="page hidden"><div class="page-in" id="advC"></div></section>
   <section id="tabSheraz" class="page hidden"><div class="page-in" id="sirC"></div></section>
 
@@ -585,6 +588,7 @@
   <nav class="tabs owner-tabs" id="oTabs" aria-label="Owner sections">
     <button type="button" data-otab="today" class="on">Today</button>
     <button type="button" data-otab="pass">Pass <b id="oTabLate" class="tab-badge hidden">0</b></button>
+    <button type="button" data-otab="delivery" id="dlvOTabBtn" class="hidden">Delivery <b id="oTabDlv" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="accounts">Accounts <b id="oTabOwed" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="credit">Credit <b id="oTabCredit" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="advance">Advances</button>
@@ -710,6 +714,8 @@
       <button type="submit" class="btn secondary">Add account</button>
     </form>
    </div>
+
+   <div id="oDelivery" class="hidden"></div>
 
    <div id="oAdvance" class="hidden"></div>
    <div id="oVendors" class="hidden"><div id="vnTop"></div><div id="vnExp" class="hidden"></div><div id="vnBody"></div></div>
@@ -923,12 +929,14 @@
 <script src="/till/config.js?v=20270101a"></script>
 <script src="/till/tax.js"></script>
 <script src="/till/qr.js"></script>
-<script src="/till/app.js?v=20270101h"></script>
+<script src="/till/app.js?v=20270101h-dlv"></script>
 <script src="/till/gas.js"></script>
 <script src="/till/reviews.js"></script>
 <script src="/till/reports.js?v=20270101a"></script>
 <script src="/till/stock.js?v=20270101e"></script>
 <script src="/till/advance.js?v=20261225b"></script>
 <script src="/till/vendors.js?v=20270101h"></script>
+<script src="/till/map.js?v=20261229e"></script>
+<script src="/till/delivery.js?v=20261229e"></script>
 </body>
 </html>

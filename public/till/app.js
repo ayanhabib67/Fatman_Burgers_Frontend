@@ -13,6 +13,11 @@ function orderPayMethod(o) {
   if (o.payBy && ['Cash', 'Card', 'Transfer'].indexOf(o.payBy) >= 0) return o.payBy;
   return 'Cash';
 }
+/* An order from the website that goes out with a rider (26 Dec 2026). Its delivery fee is added after the tax. The rider
+   brings the cash, so paying, changing and cancelling it happen on the Delivery tab (delivery.js), and the server holds
+   every till to that. Website orders for pickup are like any other order. */
+function webDlv(o) { return !!(o && o.web && o.web.svc === 'delivery'); }
+function dlvTab(o, what) { toast('Order #' + pad(o.no) + ' is a website delivery. ' + what + ' on the Delivery tab.', 4200); }
 function applyOrderTax(o) {
   if (!TAX.enabled) return;
   /* Unpaid still carries tax at the planned method (Cash/Card/Transfer on the sell screen),
@@ -21,11 +26,11 @@ function applyOrderTax(o) {
   var t = TAX.compute(o.items, o.discount, method);
   if (!t.rate) {
     delete o.tax;
-    o.total = Math.max(0, num(o.sub) - num(o.discount));
+    o.total = Math.max(0, num(o.sub) - num(o.discount)) + num(o.fee);
     return;
   }
   o.tax = { rate: t.rate, sale: t.sale, tax: t.tax };
-  o.total = t.total;
+  o.total = t.total + num(o.fee);
 }
 /* MENU starts from the last menu the server gave this device, or from config.js on a new one (no costs in it: anyone can
    open that file). loadMenuFromServer() replaces it once someone is signed in. */
@@ -327,6 +332,9 @@ function cleanOrder(o) {
   } else delete o.credit;
   if (o.payment === 'Credit' && !o.credit) o.payment = 'Unpaid';
   o.customer = txt(o.customer, 60) || 'Walk-in'; o.channel = txt(o.channel, 30) || 'Counter';
+  if (o.fee != null) { o.fee = num(o.fee); if (!o.fee) delete o.fee; }
+  if (o.addr != null) { o.addr = txt(o.addr, 200); if (!o.addr) delete o.addr; }
+  if (o.web && typeof o.web === 'object' && o.web.ref) o.web = { ref: txt(o.web.ref, 12), svc: txt(o.web.svc, 10) }; else delete o.web;
   if (o.phone != null) { o.phone = phoneDigits(o.phone); if (o.phone.length < 7) delete o.phone; }
   if (o.reward != null) { o.reward = txt(o.reward, 40); if (!o.reward) delete o.reward; }
   if (o.svc != null) { o.svc = txt(o.svc, 20); if (!o.svc) delete o.svc; }
@@ -1384,7 +1392,10 @@ var RULES = {
     ['counter.stock.expense', '', '#bExpBox'],
     ['counter.advance.give', 'adv-give adv-amt adv-del adv-del-go', ''],
     ['counter.sheraz.give', 'sir-give sir-amt', ''],
-    ['counter.credit.settle', 'credit-settle credit-settle-go', '']
+    ['counter.credit.settle', 'credit-settle credit-settle-go', ''],
+    ['counter.delivery.accept', 'dlv-accept dlv-reject dlv-cancel dlv-making dlv-ready', ''],
+    ['counter.delivery.dispatch', 'dlv-assign dlv-unassign dlv-settle', ''],
+    ['counter.delivery.cash', 'dlv-cash dlv-prepaid', '']
   ],
   waiter: [
     ['waiter.orders.change', 'chg-ask run-note run-note-save run-note-clear table-add chg-apply', ''],
@@ -1422,7 +1433,10 @@ var RULES = {
     ['pos.settings.waiters', 'person-add person-edit person-save person-del wpin-set wpin-save wpin-off', '#waitersCard'],
     ['pos.settings.pins', 'pin-line', '#pinCard'],
     ['pos.settings.printer', 'kitchen-toggle', '#kpOwnerCard'],
-    ['pos.settings.export', 'export-csv export-json', '#backupBox']
+    ['pos.settings.export', 'export-csv export-json', '#backupBox'],
+    ['pos.delivery.accept', 'dlv-accept dlv-reject dlv-cancel dlv-making dlv-ready', ''],
+    ['pos.delivery.dispatch', 'dlv-assign dlv-unassign dlv-settle', ''],
+    ['pos.delivery.cash', 'dlv-cash dlv-prepaid', '']
   ]
 };
 function ruleOk(r) { return can.apply(null, r[0].split(' ')); }
@@ -1678,7 +1692,7 @@ function kitchenCatchUp() {
   if (!kitchenHere()) return;
   var now = Date.now();
   orders.forEach(function (o) {
-    if (!outbox['orders:' + o.id] || !isToday(o) || o.adj || o.via === 'waiter' || kpSig['k:' + o.id] || orderAge(o, now) > NEW_SLIP_MS) return;
+    if (!outbox['orders:' + o.id] || !isToday(o) || o.adj || o.via === 'waiter' || o.via === 'web' || kpSig['k:' + o.id] || orderAge(o, now) > NEW_SLIP_MS) return;
     kitchenSlipHere(o);
   });
 }
@@ -1851,8 +1865,8 @@ function watchKitchen() {
     }
   } else {
     orders.forEach(function (o) {
-      if (o.via !== 'waiter' || !isToday(o)) return;
-      if (o.payment === 'Unpaid') watchCustomerSlip(o, now);
+      if ((o.via !== 'waiter' && o.via !== 'web') || !isToday(o)) return;
+      if (o.via === 'waiter' && o.payment === 'Unpaid') watchCustomerSlip(o, now);
       if (kitchenHere()) watchKitchenSlip(o, now, false);
     });
     /* printing for the kitchen on its network printer, this till also tells it of voids, as the kitchen printer device does */
@@ -1868,7 +1882,7 @@ function watchKitchenSlip(o, now, station) {
   claimSlip(key, L, sig, false, function (print, prev) {
     if (print === 'new') {
       var age = orderAge(o, now);
-      if (age < NEW_SLIP_MS || (o.via === 'waiter' && !o.servedAt && age < WAITER_SLIP_MS)) { sendToKitchen(kitchenHtml(kitchenView(o))); noteStation(o, 'New order'); }
+      if (age < NEW_SLIP_MS || ((o.via === 'waiter' || o.via === 'web') && !o.servedAt && age < WAITER_SLIP_MS)) { sendToKitchen(kitchenHtml(kitchenView(o))); noteStation(o, 'New order'); }
     } else if (print === 'change') {
       var html = linesChangeHtml(o, prev, L);
       if (html) { sendToKitchen(html); noteStation(o, 'Change'); }
@@ -3089,6 +3103,7 @@ function channelAccount() {
 function owed() {
   var groups = {}, list = [];
   unpaidAll().forEach(function (o) {
+    if (webDlv(o)) return;   /* nobody's tab: the rider is bringing it */
     var a = accountOf(o), key = a ? 'a' + a.id : 'n' + String(o.customer).toLowerCase();
     if (!groups[key]) { groups[key] = { key: key, acct: a, name: a ? a.name : o.customer, total: 0, orders: [] }; list.push(groups[key]); }
     groups[key].total += o.total; groups[key].orders.push(o);
@@ -3281,6 +3296,7 @@ function pickCredit(id) {
 function markCredit(id, p) {
   var o = findOrder(id);
   if (!o) { toast('Order not found'); return; }
+  if (webDlv(o)) { dlvTab(o, 'Its cash is received'); return; }
   if (o.payment !== 'Unpaid') { toast('Order #' + pad(o.no) + ' is already paid'); return; }
   if (o.deal) { toast(o.deal.bank + ' card deal: order #' + pad(o.no) + ' can only be paid by card'); return; }
   o.payment = 'Credit'; o.credit = { id: p.id, name: p.name }; delete o.payBy; delete o.cash;
@@ -4299,8 +4315,9 @@ function showOTab(t) {
   if (window.FATMAN_VENDORS) { window.FATMAN_VENDORS.place(t); if (t === 'vendors') window.FATMAN_VENDORS.tab(); }
   if (t === 'stock') renderStock();
   if (window.FATMAN_ADV) window.FATMAN_ADV.show(t);
+  if (window.FATMAN_DLV) window.FATMAN_DLV.show(t);
   if (t === 'credit') { placeCreditView(false); if (creditMonth && creditMonth !== curMonth() && creditHist.month !== creditMonth) loadCreditMonth(creditMonth); else renderCredit(); }
-  ['today', 'pass', 'accounts', 'credit', 'advance', 'vendors', 'days', 'deals', 'stock', 'shelf', 'settings', 'gas', 'reviews', 'reports'].forEach(function (k) {
+  ['today', 'pass', 'accounts', 'credit', 'advance', 'vendors', 'days', 'deals', 'stock', 'shelf', 'settings', 'gas', 'reviews', 'reports', 'delivery'].forEach(function (k) {
     var el = $('o' + k.charAt(0).toUpperCase() + k.slice(1)); if (el) el.classList.toggle('hidden', k !== t);
   });
   window.scrollTo(0, 0);
@@ -4433,6 +4450,13 @@ function itemRows(o, priced, taxRate) {
       (taxRate ? row(' sub-it tax', '', 'Tax ' + esc(taxRate) + '%', lineTax(it.p * it.q)) : '');
   }).join('') + (o.note ? '<div class="it-note">Note: ' + esc(o.note) + '</div>' : '');
 }
+/* where a website delivery goes: on the slip and the bill that travel with the food */
+function goesTo(o) {
+  if (!webDlv(o)) return '';
+  return (o.phone ? '<div class="l"><span>PHONE</span><span>' + esc(o.phone) + '</span></div>' : '') +
+    (o.addr ? '<div class="it-note" style="font-weight:700">Deliver to: ' + esc(o.addr) + '</div>' : '') +
+    '<div class="l"><span>WEBSITE</span><span>' + esc(o.web.ref) + '</span></div>';
+}
 function slipHtml(o) {
   return ('<div class="rc bill' + (paper80 ? '' : ' narrow') + '">' +
     '<div class="brand">' + esc(BRAND.wordmark) + '</div>' +
@@ -4445,10 +4469,10 @@ function slipHtml(o) {
     '<div class="l" style="margin-top:5px"><span>TIME</span><span>' + esc(o.time) + '</span></div>' +
     (o.customer && o.customer !== 'Walk-in' ? '<div class="l"><span>NAME</span><span>' + esc(o.customer) + '</span></div>' : '') +
     (o.svc ? '<div class="l"><span>SERVICE</span><span>' + esc(String(o.svc).toUpperCase()) + (o.table ? ' &middot; TABLE ' + num(o.table) : '') + '</span></div>' : '') +
-    (o.waiter ? '<div class="l"><span>WAITER</span><span>' + esc(o.waiter) + '</span></div>' : '') +
+    (o.waiter ? '<div class="l"><span>WAITER</span><span>' + esc(o.waiter) + '</span></div>' : '') + goesTo(o) +
     '<div class="rule"></div>' +
     '<div style="text-align:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:12px;font-weight:600;letter-spacing:1px;margin:8px 0 4px">PAYMENT PENDING</div>' +
-    '<div style="text-align:center;font-size:10px">Please settle at the counter.<br>A full receipt follows on payment.</div>' +
+    '<div style="text-align:center;font-size:10px">' + (webDlv(o) ? 'The rider collects the cash.' : 'Please settle at the counter.<br>A full receipt follows on payment.') + '</div>' +
     '<div class="thanks">' + hiName(o) + '<div>Thank you for your order.</div></div>' +
     '</div>');
 }
@@ -4471,7 +4495,7 @@ function customerBillHtml(o, method) {
   if (TAX.enabled) {
     if (unpaid) {
       taxInfo = TAX.compute(o.items, disc, pay);
-      total = taxInfo.total; sub = taxInfo.sale;
+      total = taxInfo.total + num(o.fee); sub = taxInfo.sale;
     } else if (o.tax) {
       taxInfo = { rate: o.tax.rate, tax: o.tax.tax, sale: o.tax.sale != null ? o.tax.sale : sub };
     }
@@ -4480,6 +4504,7 @@ function customerBillHtml(o, method) {
   if (TAX.enabled) lines += '<div class="l"><span>SUBTOTAL</span><span>' + n0(sub) + '</span></div>';
   if (disc > 0 || (TAX.enabled && disc < 0)) lines += '<div class="l"><span>' + (TAX.enabled ? 'DISCOUNT' + (o.deal ? ' · ' + esc(dealText(o)) : '') : (o.deal ? esc(dealText(o)) : 'Discount')) + (o.discountPct ? ' (' + o.discountPct + '%)' : '') + '</span><span>' + (disc < 0 ? '+' : '-') + n0(Math.abs(disc)) + '</span></div>';
   if (TAX.enabled && TAX.showLine && taxInfo) lines += '<div class="l"><span>TAX ' + esc(taxInfo.rate) + '%</span><span>' + money2(taxInfo.tax) + '</span></div>';
+  if (num(o.fee)) lines += '<div class="l"><span>DELIVERY</span><span>' + n0(o.fee) + '</span></div>';
   return ('<div class="rc bill' + (paper80 ? '' : ' narrow') + '">' +
     '<div class="brand">' + esc(BRAND.wordmark) + '</div><div class="sub">' + esc(BRAND.tagline) + '</div>' +
     '<div class="rule"></div>' +
@@ -4489,13 +4514,13 @@ function customerBillHtml(o, method) {
     (o.channel !== 'Counter' ? '<div class="l"><span>CHANNEL</span><span>' + esc(String(o.channel).toUpperCase()) + '</span></div>' : '') +
     (o.svc ? '<div class="l"><span>SERVICE</span><span>' + esc(String(o.svc).toUpperCase()) + (o.table ? ' &middot; TABLE ' + num(o.table) : '') + '</span></div>' : '') +
     (o.table ? '<div class="l"><span>TABLE</span><span>' + num(o.table) + '</span></div>' : '') +
-    (o.customer && o.customer !== 'Walk-in' ? '<div class="l"><span>NAME</span><span>' + esc(o.customer) + '</span></div>' : '') +
+    (o.customer && o.customer !== 'Walk-in' ? '<div class="l"><span>NAME</span><span>' + esc(o.customer) + '</span></div>' : '') + goesTo(o) +
     '<div class="rule"></div>' + itemRows(o, true, TAX.showLine && taxInfo ? Number(taxInfo.rate) : 0) + '<div class="rule"></div>' + (lines ? lines + '<div class="rule"></div>' : '') +
     '<div class="tot"><span>' + (unpaid ? 'TO PAY' : 'TOTAL') + '</span><span>' + n0(total) + ' PKR</span></div>' +
     (unpaid
       ? '<div class="l" style="margin-top:5px"><span>PAY BY</span><span>' + esc(String(pay).toUpperCase()) + '</span></div>' +
         '<div style="text-align:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:12px;font-weight:600;letter-spacing:1px;margin:8px 0 4px">PAYMENT PENDING</div>' +
-        '<div style="text-align:center;font-size:10px">Please settle at the counter.</div>'
+        '<div style="text-align:center;font-size:10px">' + (webDlv(o) ? 'Pay the rider on delivery.' : 'Please settle at the counter.') + '</div>'
       : o.payment === 'Credit' && o.credit
         ? '<div class="l" style="margin-top:5px;font-weight:700"><span>ON CREDIT</span><span>' + esc(String(o.credit.name).toUpperCase()) + '</span></div>' +
           '<div style="text-align:center;font-size:10px;margin-top:4px">Added to ' + esc(o.credit.name) + '\'s credit. Settled at month end.</div>'
@@ -4507,7 +4532,7 @@ function customerBillHtml(o, method) {
     '<div class="rule"></div>' + thanksHtml(o) + '</div>');
 }
 function receiptHtml(o) {
-  return customerBillHtml(o, o.payment);
+  return customerBillHtml(o, orderPayMethod(o));   /* not paid yet: what it will be paid by, so the tax is on it */
 }
 function findOrder(id) {
   id = Number(id);
@@ -4521,10 +4546,11 @@ function payMethodDue(o) {
   var sale = 0; o.items.forEach(function (it) { sale += it.p * it.q; });
   var disc = num(o.discount);
   if (num(o.discountPct)) disc = Math.round(sale * Math.min(100, Math.max(0, num(o.discountPct))) / 100);
-  return TAX.enabled ? TAX.compute(o.items, disc, orderPayMethod(o)).total : Math.max(0, sale - disc);
+  return TAX.enabled ? TAX.compute(o.items, disc, orderPayMethod(o)).total + num(o.fee) : Math.max(0, sale - disc) + num(o.fee);
 }
 function askPayMethod(id, mode) {
   var o = findOrder(id); if (!o) return;
+  if (webDlv(o)) { if (mode === 'pay') dlvTab(o, 'Its cash is received'); else printReceipt(o); return; }   /* its bill is as the customer agreed it */
   var unpaid = o.payment === 'Unpaid';
   if (mode !== 'bill' && mode !== 'pay' && mode !== 'reprint') mode = unpaid ? 'pay' : 'reprint';
   if (mode === 'pay') paidAsk = { id: id, pct: Math.min(100, Math.max(0, num(o.discountPct))) };
@@ -4606,6 +4632,7 @@ function effectiveItems(o) {
 }
 function askChange(id) {
   var o = findOrder(id); if (!o || o.remake || o.adj) return;
+  if (webDlv(o)) { dlvTab(o, 'Cancel it'); return; }   /* its total is what the customer agreed to: cancelled and ordered again, not changed */
   chg = { id: id, items: effectiveItems(o), pay: '', cat: 'All', cancels: {}, pendingCancel: null, cancelPick: '' };
   showTab('change');
   renderChange();
@@ -5200,6 +5227,7 @@ function finishBillFromDisc() {
 function markPaid(id, method) {
   var o = findOrder(id);
   if (!o) { toast('Order not found'); return; }
+  if (webDlv(o)) { dlvTab(o, 'Its cash is received'); return; }
   if (o.payment !== 'Unpaid') { toast('Order #' + pad(o.no) + ' is already paid'); return; }
   if (['Cash', 'Card', 'Transfer'].indexOf(method) < 0) { toast('Pick Cash, Card or Transfer'); return; }
   if (paidAsk && paidAsk.id === id && paidAsk.deal) method = 'Card';
@@ -5223,6 +5251,7 @@ function markPaid(id, method) {
 }
 function askVoid(id) {
   var o = findOrder(id); if (!o) return;
+  if (webDlv(o) && o.payment === 'Unpaid') { dlvTab(o, 'Cancel it'); return; }
   if (o.adj) { toast('A change is already settled. Ring another change to reverse it.'); return; }
   if (liveAdjustments(o).length) { toast('This order has changes rung against it. Use Change to take the items off instead.'); return; }
   openModal('<h2 id="modalTitle">Void order #' + pad(o.no) + '?</h2>' +
@@ -5388,12 +5417,12 @@ function unpaidRow(o, withChannel, sn) {
     (isRole('waiter') ? '' : '<button type="button" class="btn sm secondary" data-act="reprint" data-id="' + o.id + '">Reprint</button>') +
     (rolesOn && !o.servedAt ? '<button type="button" class="btn sm secondary" data-act="served" data-id="' + o.id + '">Served</button>' : '') +
     runNoteBtn(o) +
-    '<button type="button" class="btn sm secondary" data-act="chg-ask" data-id="' + o.id + '">Change</button>' +
+    (webDlv(o) ? '' : '<button type="button" class="btn sm secondary" data-act="chg-ask" data-id="' + o.id + '">Change</button>') +
     (!withChannel && KITCHEN_SLIP ? '<button type="button" class="btn sm secondary" data-act="rekitchen" data-id="' + o.id + '">Kitchen again</button>' : '') +
     (!withChannel ? '<button type="button" class="btn sm secondary" data-act="remake-ask" data-id="' + o.id + '">Remake</button>' : '') +
     (isRole('waiter') && !o.bill ? '<button type="button" class="btn sm primary" data-act="bill-ask" data-id="' + o.id + '">Bill please</button>' : '') +
-    '<button type="button" class="btn sm primary" data-act="ask-paid" data-id="' + o.id + '">Mark paid</button>' +
-    (role === 'owner' || isToday(o) ? '<button type="button" class="btn sm danger" data-act="ask-void" data-id="' + o.id + '">Void</button>' : '') + '</div></div>';
+    (webDlv(o) ? '<button type="button" class="btn sm primary" data-act="dlv-open">Delivery</button></div></div>' : '<button type="button" class="btn sm primary" data-act="ask-paid" data-id="' + o.id + '">Mark paid</button>' +
+    (role === 'owner' || isToday(o) ? '<button type="button" class="btn sm danger" data-act="ask-void" data-id="' + o.id + '">Void</button>' : '') + '</div></div>');
 }
 function runNoteLine(o, short) {
   if (!o.note) return '';
@@ -5426,7 +5455,7 @@ function paidRow(o, sn) {
     '<button type="button" class="btn sm secondary" data-act="reprint" data-id="' + o.id + '">Reprint</button>' +
     (KITCHEN_SLIP ? '<button type="button" class="btn sm secondary" data-act="rekitchen" data-id="' + o.id + '">Kitchen again</button>' : '') +
     (o.remake || o.adj ? '' : '<button type="button" class="btn sm secondary" data-act="remake-ask" data-id="' + o.id + '">Remake</button>' +
-      (isToday(o) ? '<button type="button" class="btn sm secondary" data-act="chg-ask" data-id="' + o.id + '">Change</button>' : '')) +
+      (isToday(o) && !webDlv(o) ? '<button type="button" class="btn sm secondary" data-act="chg-ask" data-id="' + o.id + '">Change</button>' : '')) +
     (isToday(o) || role === 'owner' ? '<button type="button" class="btn sm danger" data-act="ask-void" data-id="' + o.id + '">Void</button>' : '') + '</div></div>';
 }
 function renderOrdersTab() {
@@ -5571,6 +5600,7 @@ function showTab(t) {
   $('tabStock').classList.toggle('hidden', t !== 'stock');
   $('tabCredit').classList.toggle('hidden', t !== 'credit');
   if (window.FATMAN_ADV) window.FATMAN_ADV.show(t);
+  if (window.FATMAN_DLV) window.FATMAN_DLV.show(t);
   if (t === 'stock') stockScreen();
   if (t === 'credit') renderCounterCredit(); else if (creditPass) lockCredit(true);   /* leaving the tab locks it */
   if ($('tabKitchen')) $('tabKitchen').classList.toggle('hidden', t !== 'kitchen');
@@ -5981,7 +6011,7 @@ function renderOwner() {
       (mine ? '<button type="button" class="btn sm secondary" data-act="reprint" data-id="' + o.id + '">Reprint</button>' +
       (KITCHEN_SLIP ? '<button type="button" class="btn sm secondary" data-act="rekitchen" data-id="' + o.id + '">Kitchen again</button>' : '') +
       (o.remake || o.adj ? '' : '<button type="button" class="btn sm secondary" data-act="remake-ask" data-id="' + o.id + '">Remake</button>' +
-        (isToday(o) ? '<button type="button" class="btn sm secondary" data-act="chg-ask" data-id="' + o.id + '">Change</button>' : '')) +
+        (isToday(o) && !webDlv(o) ? '<button type="button" class="btn sm secondary" data-act="chg-ask" data-id="' + o.id + '">Change</button>' : '')) +
       '<button type="button" class="btn sm danger" data-act="ask-void" data-id="' + o.id + '">Void</button>' : '') + '</div></div>';
   }
   $('oOrders').innerHTML = h ? h + pagerHtml('ord', ordPage, ordPages, t.length, ORD_PAGE) : none('No orders ' + word + '.');
@@ -6196,6 +6226,7 @@ function refreshAll() {
   else if (role === 'owner') { renderOwner(); renderAccounts(); renderCredit(); renderDays(); renderStock(); renderPeople(); renderSignoffs(); renderOuts(); renderPass(); if (VENDORS_ON) renderShelf(); }
   if ($('vendorDelBtn')) $('vendorDelBtn').classList.toggle('hidden', !VENDORS_ON || !liveVendors().length);
   if (window.FATMAN_ADV) window.FATMAN_ADV.refresh();
+  if (window.FATMAN_DLV) window.FATMAN_DLV.refresh();
   fillExpNames();
 }
 
@@ -6791,6 +6822,7 @@ function onClick(ev) {
     case 'page': goPage(el.getAttribute('data-v')); break;
     default:
       if (/^iv-/.test(el.getAttribute('data-act') || '')) stockAct(el.getAttribute('data-act'), el);
+      else if (/^dlv-/.test(el.getAttribute('data-act') || '') && window.FATMAN_DLV) window.FATMAN_DLV.act(el.getAttribute('data-act'), el);
       else if (/^(adv|sir)-/.test(el.getAttribute('data-act') || '') && window.FATMAN_ADV) window.FATMAN_ADV.act(el.getAttribute('data-act'), el);
       break;
     case 'deal-edit': askDeal(el.getAttribute('data-v') || ''); break;
@@ -6973,7 +7005,8 @@ function init() {
 }
 /* gas.js (the gas cylinders' scale, 11 Dec 2026) works through these */
 window.FATMAN_TILL = {
-  $: $, api: api, token: token, can: can, esc: esc, toast: toast, openModal: openModal, closeModal: closeModal, showOTab: showOTab,
+  $: $, api: api, token: token, can: can, esc: esc, toast: toast, openModal: openModal, closeModal: closeModal, showOTab: showOTab, showTab: showTab, ring: ring,
+  station: function () { return stationOn; }, waiter: function () { return isRole('waiter'); }, printSlip: reslip, printBill: function (id) { var o = findOrder(id); if (o) printReceipt(o); },
   role: function () { return authRole(); }, otab: function () { return ui.otab; },
   me: function () { return acct && !acct.super ? acct.name : ''; },   /* the person's name; nobody in particular for the super admin */
   /* from a reminder at sign-in to the Vendors page; false when POS Admin did not open */
