@@ -738,6 +738,7 @@ function apiSync(cb, round) {
     (res.rows || []).forEach(function (r) { if (Array.isArray(r) && typeof r[0] === 'string') (d[r[0]] = d[r[0]] || []).push(r[1]); });
     var grew = mergeRemote(d);
     serverLostAt = 0;
+    if (Array.isArray(res.credit)) setCreditItems(res.credit);
     if (res.kitchen && typeof res.kitchen === 'object') {
       var kSeen = num(res.kitchen.seen);
       kitchenCfg = { on: res.kitchen.on === true, seen: kSeen, ago: kSeen ? Math.max(0, num(res.now) - kSeen) : Infinity };
@@ -1140,6 +1141,7 @@ function signedIn(a, hr) {
   hrIssued = (hr && hr.token) || '';
   try { if (hrIssued) localStorage.setItem(HR_TOKEN_KEY, hrIssued); else localStorage.removeItem(HR_TOKEN_KEY); } catch (e) {}
   lastActive = Date.now();
+  if (can('pos.vendors') && window.FATMAN_VENDORS) window.FATMAN_VENDORS.due(acct.tokens.owner);
   if (hasModules()) { openModules(); return; }
   var d = mySides()[0];
   if (d === 'hr') {
@@ -1623,6 +1625,15 @@ function openHr(path) {
 var STATION_KEY = 'whipped_pos_station' + SUF, KP_KEY = 'whipped_pos_kp' + SUF;
 var stationOn = false;
 try { stationOn = localStorage.getItem(STATION_KEY) === '1'; } catch (e) {}
+/* the stock items a vendor brings on credit, kept for when the till is offline */
+var CREDIT_ITEMS_KEY = 'fatman_credit_items_v1', creditItems = [];
+try { creditItems = JSON.parse(localStorage.getItem(CREDIT_ITEMS_KEY) || '[]') || []; } catch { creditItems = []; }
+function setCreditItems(list) {
+  list = list.map(num);
+  if (JSON.stringify(list) === JSON.stringify(creditItems)) return;
+  creditItems = list;
+  try { localStorage.setItem(CREDIT_ITEMS_KEY, JSON.stringify(list)); } catch { /* no storage: asked again at the next sync */ }
+}
 var kitchenCfg = { on: false, seen: 0, ago: 0 };
 var lastSyncAt = 0, orderNoBusy = false;
 var kpSig = {}, kpQuiet = {}, kpBusy = {};   /* slips this device printed or claimed (key -> contents), claims still to send, claims on their way */
@@ -6965,6 +6976,10 @@ window.FATMAN_TILL = {
   $: $, api: api, token: token, can: can, esc: esc, toast: toast, openModal: openModal, closeModal: closeModal, showOTab: showOTab,
   role: function () { return authRole(); }, otab: function () { return ui.otab; },
   me: function () { return acct && !acct.super ? acct.name : ''; },   /* the person's name; nobody in particular for the super admin */
+  /* from a reminder at sign-in to the Vendors page; false when POS Admin did not open */
+  toVendors: function () { if (role !== 'owner' || modulesShown()) openSide('pos'); if (role !== 'owner') return false; showOTab('vendors'); return true; },
+  ownerToken: function () { return (acct && acct.tokens.owner) || ''; },
+  atCounter: function () { return !!role && role !== 'owner' && !modulesShown(); },
   onWeigh: function () { if (window.FATMAN_STOCK) window.FATMAN_STOCK.paintScale(); },
   /* the inventory (stock.js, 25 Dec 2026) reads the books and saves to them through these */
   stock: {
@@ -6974,7 +6989,7 @@ window.FATMAN_TILL = {
     moves: function () { return more.stockmoves.filter(function (m) { return !m.deleted; }); }, orders: function () { return orders; },
     minDay: minDay, today: isoNow, plusDays: plusDays, dayText: dayText, shortTime: shortTime, n0: n0, num: num, txt: txt, none: none, setNum: setNum, setSeg: setSeg, bindSeg: bindSeg,
     stamped: function (rec) { rec.id = rec.id || newId(); rec.iso = isoNow(); rec.time = timeNow(); rec.by = whoName(); rec.u = nowMs(); return rec; },
-    cash: function () { return more.moves; },
+    cash: function () { return more.moves; }, creditItems: function () { return creditItems; },
     localeDay: localeDay, newId: newId, money: money, curMonth: curMonth, otab: function () { return ui.otab; }, isWaiter: function () { return isRole('waiter'); },
     names: function () { return livePeople().filter(function (p) { return p.role === 'staff' || p.role === 'waiter'; }).map(function (p) { return p.name; }); },
     save: function (kind, rec) {   /* a new record, or one already on the books that was changed */

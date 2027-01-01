@@ -1,7 +1,8 @@
 /* FATMAN POS — vendors and what they were paid (1 Jan 2027).
    POS Admin, Vendors: a vendor is added once, then every payment is entered under it: how much, on which day, for which
    days, what came in, how it was paid and by whom. The history stays on the server, whole, newest first. Nothing here is
-   an expense and nothing touches the drawer. The page and each of its buttons have their own permission (pos.vendors). */
+   an expense and nothing touches the drawer. A vendor may bring goods on credit: the stock that comes in then adds to
+   what is owed by itself, and whoever signs in is told once it nears the limit. The page and each of its buttons have their own permission (pos.vendors). */
 (function () {
 'use strict';
 var T = window.FATMAN_TILL;
@@ -13,6 +14,8 @@ var ERR = {
   no_name: 'Type the vendor\'s name.', exists: 'There is already a vendor with this name.', no_vendor: 'That vendor is not there any more.',
   has_payments: 'This vendor has payments, so it stays.', no_payment: 'That payment is not there any more.',
   bad_amount: 'Type the amount that was paid.', bad_day: 'Pick the day it was paid, today or earlier.', bad_period: 'Pick both dates of the period, the first one first.',
+  bad_limit: 'Type the credit limit.', bad_warn: 'The reminder has to start above 0 and not above the limit.', bad_opening: 'Type what was already owed, or 0.',
+  bad_since: 'Pick the day to count from, today or earlier.', no_items: 'Pick what this vendor brings.', item_taken: 'Another credit vendor already brings one of these items.',
   no_material: 'Type what was received.', bad_qty: 'Type how much was received.', bad_method: 'Pick how it was paid.', no_payer: 'Type who made the payment.'
 };
 /* the field each mistake belongs to */
@@ -44,23 +47,70 @@ function spoken(n) {
 function load() {
   call('pos_vendors', {}, function (bad, j) {
     s.err = bad;
-    if (!bad) { s.list = j.vendors; s.today = j.today; s.payers = j.payers; }
+    if (!bad) { badge(j.vendors.filter(function (v) { return v.credit && v.credit.level; }).length); s.list = j.vendors; s.today = j.today; s.payers = j.payers; }
+    var next = s.payNext; s.payNext = '';
+    if (next && vendor(next) && s.view === 'vendor' && s.id === next) { openPay(next, null); return; }
     if (s.view !== 'pay') draw();
   });
 }
 function loadHist(id) {
   call('pos_vendor_history', { vendor: id }, function (bad, j) {
-    s.hist[id] = bad ? { err: bad, rows: (s.hist[id] || {}).rows } : { rows: j.payments };
+    s.hist[id] = bad ? { err: bad, rows: (s.hist[id] || {}).rows } : { rows: j.payments, came: j.deliveries || [], credit: j.credit };
     if (s.view === 'vendor' && s.id === id) draw();
     else if (s.view === 'pay') paint();
   });
 }
 
+/* ====== BUYING ON CREDIT ====== */
+function badge(n) { var el = $('oTabVendors'); el.textContent = n; el.classList.toggle('hidden', !n); }
+function bar(c, limit) { return '<span class="vn-bar ' + c.level + '" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, c.owed / limit * 100)).toFixed(1) + '%"></i></span>'; }
+function room(c, limit) { return c.owed > limit ? n0(c.owed - limit) + ' over the limit' : c.owed === limit ? 'the limit is reached' : n0(limit - c.owed) + ' left'; }
+function unpriced(c) { return c.noPrice === 1 ? '1 delivery has no price yet, so it is not counted' : c.noPrice + ' deliveries have no price yet, so they are not counted'; }
+function owedTop(label, c) {
+  return '<div><span class="stat-l">' + esc(label) + '</span><b class="num">' + n0(c.owed) + '</b><small>PKR' + (spoken(c.owed) ? ', ' + spoken(c.owed) : '') + '</small></div>';
+}
+function creditBox(v, c) {
+  return '<div class="card vn-credit ' + c.level + '"><div class="vn-credit-top">' + owedTop('Owed now', c) +
+    (c.level ? '<span class="vn-chip hot">' + (c.level === 'over' ? 'Limit reached, pay now' : 'Time to pay') + '</span>' : '') + '</div>' + bar(c, v.limit) +
+    '<p>' + esc('Limit ' + n0(v.limit) + ', ' + room(c, v.limit) + '. Reminder from ' + n0(v.warnAt) + '.') + '</p>' +
+    '<p class="hint">' + esc('Since ' + date(v.since) + ': ' + n0(v.opening) + ' owed at the start, ' + n0(c.brought) + ' came in, ' + n0(c.payments) + ' paid.') + '</p>' +
+    (c.noPrice ? '<p class="vn-warn">' + esc(unpriced(c)) + '. Add the price under Inventory, Stock came in.</p>' : '') + '</div>';
+}
+function cameRow(d) {
+  return '<div class="row' + (d.owed && d.noPrice ? ' unpaid' : '') + '"><div class="row-main"><h3>' + esc(d.name) + '</h3><p>' + esc(date(d.day) + (d.by ? ', by ' + d.by : '') + (d.owed ? '' : ' · paid from the drawer, not owed')) + '</p></div>' +
+    '<div class="row-side">' + (d.noPrice ? '<span class="badge Unpaid">no price yet</span>' : '<span class="row-amt">' + n0(d.amount) + '</span>') + '</div></div>';
+}
+/* at sign-in: every vendor that has reached its reminder, until it is paid down */
+function due(tok) {
+  badge(0);
+  if (!tok) return;
+  T.api('pos_vendor_due', { token: tok }, function (err, j) {
+    if (err || !j.ok || tok !== T.ownerToken()) return;
+    badge(j.due.length);
+    /* never over an order being rung, or over a window already open */
+    if (!j.due.length || T.atCounter() || !$('modal').classList.contains('hidden')) return;
+    T.openModal('<h2 id="modalTitle">' + esc(j.due.length === 1 ? 'Time to pay ' + j.due[0].name : 'Time to pay ' + j.due.length + ' vendors') + '</h2>' + j.due.map(function (v) {
+      var c = v.credit;
+      return '<div class="vn-due ' + c.level + '"><div class="vn-credit-top">' + owedTop('Owed to ' + v.name, c) + '</div>' + bar(c, v.limit) +
+        '<p>' + esc('Credit limit ' + n0(v.limit) + ', ' + room(c, v.limit) + '.' + (c.noPrice ? ' ' + unpriced(c) + '.' : '')) + '</p>' +
+        '<button type="button" class="btn ' + (j.due.length === 1 ? 'primary' : 'secondary') + '" data-vn="due-open" data-id="' + esc(v.id) + '">' + (T.can('pos.vendors.pay') ? 'Enter a payment' : 'See the account') + '</button></div>';
+    }).join('') + '<div class="modal-actions"><button type="button" class="btn secondary" data-act="close-modal">Later</button></div>');
+  });
+}
+function dueOpen(id) {
+  T.closeModal();
+  if (!T.toVendors()) return;
+  openVendor(id);
+  if (!may('pay')) return;
+  if (s.list) openPay(id, null); else s.payNext = id;   /* the form needs the list of vendors first */
+}
+
 /* ====== THE VENDORS ====== */
 function vendorRow(v) {
   return '<button type="button" class="row vn-row" data-vn="open" data-id="' + esc(v.id) + '"><span class="row-main"><b class="vn-name">' + esc(v.name) + '</b>' +
-    '<span class="vn-sub">' + esc([v.supplies, v.count ? 'last paid ' + date(v.last) : 'no payments yet'].filter(Boolean).join(' · ')) + '</span></span>' +
-    '<span class="row-side"><span class="row-amt">' + n0(v.total) + '<small>' + esc(plural(v.count, 'payment')) + '</small></span></span></button>';
+    '<span class="vn-sub">' + esc([v.supplies, v.count ? 'last paid ' + date(v.last) : 'no payments yet'].filter(Boolean).join(' · ')) + '</span>' +
+    (v.credit ? '<span class="vn-owe ' + v.credit.level + '">' + esc('Owed ' + n0(v.credit.owed) + ' of ' + n0(v.limit)) + '</span>' + bar(v.credit, v.limit) : '') + '</span>' +
+    '<span class="row-side"><span class="row-amt">' + n0(v.total) + '<small>paid, ' + esc(plural(v.count, 'payment')) + '</small></span></span></button>';
 }
 function rowsHtml() {
   var f = s.find.trim().toLowerCase(), shown = s.list.filter(function (v) { return !f || (v.name + ' ' + v.supplies).toLowerCase().indexOf(f) >= 0; });
@@ -77,7 +127,7 @@ function drawList() {
       '<p class="empty-state-s">Add a vendor once. Every payment after that goes under it.</p></div>';
   }
   return h + (s.list.length > 6 ? '<input type="search" id="vnFind" aria-label="Find a vendor" class="vn-find" placeholder="Find a vendor" value="' + esc(s.find) + '">' : '') +
-    '<div class="rows" id="vnRows">' + rowsHtml() + '</div><p class="hint vn-foot">This is a record of its own. Payments here are not added to Expenses and do not come off the drawer.</p>';
+    '<div class="rows" id="vnRows">' + rowsHtml() + '</div><p class="hint vn-foot">Payments here are not added to Expenses and do not come off the drawer.</p>';
 }
 
 /* ====== ONE VENDOR AND ITS HISTORY ====== */
@@ -92,6 +142,7 @@ function payRow(r) {
 }
 function drawVendor() {
   var v = vendor(s.id), h = s.hist[s.id] || {};
+  if (!v && !s.list) return '<p class="hint">Loading the vendor…</p>';
   if (!v) { s.view = 'list'; return drawList(); }
   var out = '<button type="button" class="btn small link vn-back" data-vn="list">‹ All vendors</button>' +
     '<div class="h-row vn-head"><div><h2 class="h">' + esc(v.name) + '</h2><p class="hint">' + (v.phone ? '<a href="tel:' + esc(v.phone.replace(/[^\d+]/g, '')) + '">' + esc(v.phone) + '</a>' : '') +
@@ -101,10 +152,12 @@ function drawVendor() {
   if (h.err) out += '<p class="vn-note bad" role="alert">' + esc(h.err) + ' <button type="button" class="btn small link" data-vn="again">Try again</button></p>';
   if (!h.rows) return out + (h.err ? '' : '<p class="hint">Loading the payments…</p>');
   var total = h.rows.reduce(function (t, r) { return t + num(r.amount); }, 0), last = h.rows[0];
+  if (h.credit) out += creditBox(v, h.credit);
   out += '<div class="stats"><div class="stat"><span class="stat-l">Paid in all</span><b class="num">' + n0(total) + '</b><span class="stat-note">PKR, ' + plural(h.rows.length, 'payment') + '</span></div>' +
     (last ? '<div class="stat"><span class="stat-l">Last payment</span><b class="num">' + n0(last.amount) + '</b><span class="stat-note">' + esc(date(last.day)) + '</span></div>' +
       '<div class="stat"><span class="stat-l">Paid up to</span><b class="num">' + esc(date(h.rows.reduce(function (m, r) { return r.to > m ? r.to : m; }, ''), false)) + '</b><span class="stat-note">the last day any payment covers</span></div>' : '') + '</div>';
-  return out + '<h2 class="h">Payment history</h2>' + (h.rows.map(payRow).join('') || T.stock.none('No payments to ' + v.name + ' yet'));
+  return out + '<h2 class="h">Payment history</h2>' + (h.rows.map(payRow).join('') || T.stock.none('No payments to ' + v.name + ' yet')) +
+    (h.credit ? '<h2 class="h">What came in</h2><div class="rows">' + (h.came.map(cameRow).join('') || T.stock.none('Nothing came in since ' + date(v.since))) + '</div>' : '');
 }
 
 /* ====== ENTERING A PAYMENT ====== */
@@ -123,7 +176,7 @@ function drawPay() {
     '<form class="card pad vn-form" id="vnForm" autocomplete="off" novalidate>' +
     field('vnVendor', 'Vendor name', '<select id="vnVendor"' + (f.edit ? ' disabled' : '') + '><option value="">Pick the vendor</option>' + s.list.map(function (x) {
       return '<option value="' + esc(x.id) + '"' + (x.id === f.vendor ? ' selected' : '') + '>' + esc(x.name) + '</option>';
-    }).join('') + '</select>', 'wide') +
+    }).join('') + '</select><small class="hint vn-owed" id="vnOwed"></small>', 'wide') +
     field('vnAmt', 'Payment amount, PKR', input('vnAmt', 'number', v.amount, 'inputmode="decimal" min="1" step="any" placeholder="0"') + '<small class="hint" id="vnSay"></small>') +
     field('vnDay', 'Payment date', input('vnDay', 'date', v.day, 'max="' + esc(s.today) + '"')) +
     '<fieldset class="wide vn-set"><legend class="field-l">Payment period, the days this pays for</legend><div class="vn-pair">' +
@@ -143,6 +196,8 @@ function paint() {
   [].forEach.call($('vnForm').querySelectorAll('[data-vn="method"]'), function (b) { var on = b.getAttribute('data-v') === f.method; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   var a = num($('vnAmt').value), say = spoken(a), from = $('vnFrom').value, to = $('vnTo').value;
   $('vnSay').textContent = a > 0 ? n0(a) + ' PKR' + (say ? ', ' + say : '') : '';
+  var c = (s.hist[f.vendor] || {}).credit || (vendor(f.vendor) || {}).credit;
+  $('vnOwed').textContent = c ? 'Owed now: ' + n0(c.owed) + ' PKR' : '';
   /* three people pay the same vendors: days already paid for are pointed out, not refused */
   var over = from && to && from <= to ? ((s.hist[f.vendor] || {}).rows || []).filter(function (r) { return r.id !== f.id && r.from <= to && r.to >= from; }) : [];
   $('vnOver').textContent = over.length ? 'Check first: ' + over.slice(0, 2).map(function (r) { return n0(r.amount) + ' PKR was already paid for ' + period(r.from, r.to) + ' by ' + r.paidBy; }).join('; ') + '.' : '';
@@ -180,11 +235,32 @@ function savePay() {
 }
 
 /* ====== DIALOGS ====== */
+function creditFields(v) {
+  var on = !!(v && v.limit), has = on ? v.items : [];
+  return '<label class="check"><input type="checkbox" id="vnCr"' + (on ? ' checked' : '') + '> Brings goods on credit</label>' +
+    '<div id="vnCrBox" class="vn-cr' + (on ? '' : ' hidden') + '"><div class="vn-pair">' +
+    field('vnLimit', 'Credit limit, PKR', input('vnLimit', 'number', on ? v.limit : '', 'inputmode="numeric" min="1" placeholder="500000"')) +
+    field('vnWarn', 'Remind from, PKR', input('vnWarn', 'number', on ? v.warnAt : '', 'inputmode="numeric" min="1" placeholder="400000"')) +
+    field('vnSince', 'Count from', input('vnSince', 'date', on ? v.since : s.today, 'max="' + esc(s.today) + '"')) +
+    field('vnOpen', 'Already owed then, PKR', input('vnOpen', 'number', on ? v.opening : 0, 'inputmode="numeric"')) + '</div>' +
+    '<p>What they bring. When it comes in on the till, its cost is added to what is owed.</p><div class="vn-items">' +
+    T.stock.list().slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (it) {
+      return '<label class="check"><input type="checkbox" data-vnitem="' + num(it.id) + '"' + (has.indexOf(it.id) >= 0 ? ' checked' : '') + '> ' + esc(it.name) + '</label>';
+    }).join('') + '</div></div>';
+}
+function readCredit() {
+  if (!$('vnCr').checked) return { limit: 0 };
+  return {
+    limit: num($('vnLimit').value) || -1, warnAt: num($('vnWarn').value), since: $('vnSince').value, opening: num($('vnOpen').value),
+    items: [].map.call($('vnCrBox').querySelectorAll('[data-vnitem]:checked'), function (x) { return num(x.getAttribute('data-vnitem')); })
+  };
+}
 function askVendor(v) {
   T.openModal('<h2 id="modalTitle">' + (v ? 'Edit vendor' : 'Add a vendor') + '</h2>' +
     '<label for="vnName">Vendor name</label><input type="text" id="vnName" maxlength="60" autocomplete="off" value="' + esc(v ? v.name : '') + '" placeholder="For example, Gas cylinder wala">' +
     '<label for="vnSup">What they supply (optional)</label><input type="text" id="vnSup" maxlength="80" autocomplete="off" value="' + esc(v ? v.supplies : '') + '" placeholder="For example, gas cylinders">' +
     '<label for="vnTel">Phone (optional)</label><input type="tel" id="vnTel" maxlength="30" autocomplete="off" value="' + esc(v ? v.phone : '') + '">' +
+    creditFields(v) +
     '<p class="vn-note bad" id="vnBadV" role="alert"></p>' +
     '<div class="modal-actions">' + (v && !v.count ? '<button type="button" class="btn danger" data-vn="vendor-del">Remove</button>' : '<button type="button" class="btn secondary" data-act="close-modal">Cancel</button>') +
     '<button type="button" class="btn primary" data-vn="vendor-save" data-id="' + esc(v ? v.id : newId()) + '">Save</button></div>');
@@ -194,7 +270,7 @@ function saveVendor(btn) {
   var id = btn.getAttribute('data-id');
   if (!$('vnName').value.trim()) { say(ERR.no_name); $('vnName').focus(); return; }
   btn.disabled = true;
-  call('pos_vendor_save', { id: id, name: $('vnName').value, supplies: $('vnSup').value, phone: $('vnTel').value }, function (bad, j) {
+  call('pos_vendor_save', Object.assign({ id: id, name: $('vnName').value, supplies: $('vnSup').value, phone: $('vnTel').value }, readCredit()), function (bad, j) {
     btn.disabled = false;
     if (bad) { say(bad); return; }
     T.closeModal(); T.toast(j.vendor.name + ' saved');
@@ -240,6 +316,7 @@ function act(name, el) {
   switch (name) {
     case 'add': askVendor(null); break;
     case 'open': openVendor(id); break;
+    case 'due-open': dueOpen(id); break;
     case 'list': s.view = 'list'; draw(); break;
     case 'again': tab(); break;
     case 'pay': openPay(id, null); break;
@@ -259,10 +336,11 @@ document.addEventListener('click', function (ev) {
 });
 document.addEventListener('submit', function (ev) { if (ev.target.id === 'vnForm') { ev.preventDefault(); savePay(); } });
 document.addEventListener('input', function (ev) {
+  if (ev.target.id === 'vnCr') { $('vnCrBox').classList.toggle('hidden', !ev.target.checked); return; }
   if (ev.target.id === 'vnFind') { s.find = ev.target.value; $('vnRows').innerHTML = rowsHtml(); return; }
   if (!ev.target.closest || !ev.target.closest('#vnForm')) return;
   $('vnBad').textContent = '';
   if (ev.target.id === 'vnVendor') pickedVendor(ev.target.value); else paint();
 });
-window.FATMAN_VENDORS = { tab: tab };
+window.FATMAN_VENDORS = { tab: tab, due: due };
 })();

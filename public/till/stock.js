@@ -94,10 +94,12 @@ function chosen() { return S.byId(come.sel); }
 function unitNow(it) { return unitsOf(it)[Math.max(0, $('wghUnit').selectedIndex)] || unitsOf(it)[0]; }
 
 function placeIn(w) {
+  var fresh = false;
   var box = $('stockInBox'), home = w === 'o' ? $('ivIn') : $('stkIn');
-  if (box.parentNode !== home) { home.appendChild(box); come.sel = 0; come.how = 'buy'; clearIn(true); $('wghTill').checked = w !== 'o'; }
+  if (box.parentNode !== home) { home.appendChild(box); come.sel = 0; come.how = 'buy'; clearIn(true); fresh = true; }
   $('wghTill').onchange = renderInForm;
   where = w;
+  if (fresh) usualTill();
 }
 function clearIn(all) { ['wghQty', 'wghAmt', 'wghHad'].forEach(function (id) { $(id).value = ''; }); if (all) $('wghSup').value = ''; }
 function renderIn() {
@@ -140,9 +142,12 @@ function renderInForm() {
   }
   put($('wghSups'), suppliers().map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join(''));
   $('wghFoot').textContent = !it ? '' : made ? 'Nothing was paid for it, so no expense is saved.'
-    : 'Saved as an expense too. ' + (paidTill() ? 'It comes off the cash in the drawer.' : 'The cash in the drawer stays the same.') + ' Keep the supplier\'s receipt.';
+    : 'Saved as an expense too. ' + (paidTill() ? 'It comes off the cash in the drawer.' : onAccount(it) ? 'It goes on the vendor\'s account, to be paid later.' : 'The cash in the drawer stays the same.') + ' Keep the supplier\'s receipt.';
   inNotes();
 }
+/* a vendor who brings this item on credit is paid later (vendors.js): what comes in goes on that account, not off the drawer */
+function onAccount(it) { return !!it && S.creditItems().indexOf(it.id) >= 0; }
+function usualTill() { $('wghTill').checked = where !== 'o' && !onAccount(chosen()); }
 function paidTill() { return S.fromTill && $('wghTill').checked; }
 function suppliers() {
   var seen = {}, out = [];
@@ -189,7 +194,7 @@ function inNotes() {
   $('wghAdd').textContent = it && q > 0 ? 'Add ' + (sc ? kgText(live.w) + ' kg' : it.unit === 'pcs' ? q.toLocaleString() + ' pcs' : amt(it, q)) + ' to stock' : 'Add to stock';
   var cost = it ? S.unitCost(it) : 0;
   if (it && q > 0 && a > 0) note = rateText(it, a / q) + (cost ? ' (list price ' + rateText(it, cost) + ')' : '') + '.';
-  else if (it && q > 0 && cost) note = 'At the list price about ' + n0(q * cost) + '.' + (sc ? '' : ' Leave it empty if the bill has not come.');
+  else if (it && q > 0 && cost) note = 'At the list price about ' + n0(q * cost) + '.' + (sc && !onAccount(it) ? '' : ' Leave it empty if the bill has not come.');
   else if (it) note = cost ? 'List price ' + rateText(it, cost) + '.' : '';
   $('wghAmtNote').textContent = note;
 }
@@ -212,7 +217,7 @@ function addIn() {
     if (!(q > 0)) { T.toast('Type how much ' + it.name.toLowerCase() + ' came'); $('wghQty').focus(); return; }
   }
   var a = made ? 0 : Math.round(num0('wghAmt') || 0), cost = S.unitCost(it);
-  if (a < 0 || (sc && !a)) { T.toast('Type what was paid for the ' + it.name.toLowerCase()); $('wghAmt').focus(); return; }
+  if (a < 0 || (sc && !a && (paidTill() || !onAccount(it)))) { T.toast('Type what was paid for the ' + it.name.toLowerCase()); $('wghAmt').focus(); return; }
   /* a slip of the finger, 100 packs for 10: worth one question */
   if (a && cost && (a / q > cost * 3 || a / q < cost / 3) &&
       !confirm(amt(it, q) + ' for ' + n0(a) + ' PKR is ' + rateText(it, a / q) + '. The list price is ' + rateText(it, cost) + '.\n\nIs that right?')) return;
@@ -232,7 +237,7 @@ function addIn() {
       S.save('expenses', S.stamped(e));
     }
     if (sc) come.last = { kg: kg, at: Date.now() };
-    come.sel = 0; come.eid = 0; clearIn(true); $('wghTill').checked = where !== 'o';
+    come.sel = 0; come.eid = 0; clearIn(true); usualTill();
     S.refresh();
     T.toast((sc ? kgText(kg) + ' kg' : amt(it, q)) + ' of ' + it.name.toLowerCase() + ' added to stock' + (!made && !a ? '. The price can be added later.' : ''));
   }
@@ -731,15 +736,15 @@ function act(name, el) {
   var id = +el.getAttribute('data-id') || 0, v = el.getAttribute('data-v');
   switch (name) {
     case 'wgh-pick':
-      come.sel = id; come.how = 'buy'; clearIn(false); renderInItems(); renderInForm(); paintScale();
+      come.sel = id; come.how = 'buy'; clearIn(false); usualTill(); renderInItems(); renderInForm(); paintScale();
       if (window.innerWidth <= 900) $(weighed(chosen()) ? 'wghScale' : 'wghForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
       if (window.matchMedia && !window.matchMedia('(pointer:coarse)').matches) $(weighed(chosen()) ? 'wghAmt' : 'wghQty').focus({ preventScroll: true });
       break;
-    case 'wgh-clear': come.sel = 0; clearIn(false); renderInItems(); renderInForm(); break;
+    case 'wgh-clear': come.sel = 0; clearIn(false); usualTill(); renderInItems(); renderInForm(); break;
     case 'iv-kind': come.kind = v; come.q = ''; $('wghFind').value = ''; renderIn(); break;
     case 'iv-in':
       T.closeModal(); goView('in');
-      if (id && S.byId(id)) { come.sel = id; come.how = 'buy'; come.kind = kindOf(S.byId(id)).k; come.q = ''; $('wghFind').value = ''; clearIn(false); renderIn(); }
+      if (id && S.byId(id)) { come.sel = id; come.how = 'buy'; come.kind = kindOf(S.byId(id)).k; come.q = ''; $('wghFind').value = ''; clearIn(false); usualTill(); renderIn(); }
       $('stockInBox').scrollIntoView({ block: 'start' });
       if (id && window.matchMedia && !window.matchMedia('(pointer:coarse)').matches) $(weighed(chosen()) ? 'wghAmt' : 'wghQty').focus({ preventScroll: true });
       break;

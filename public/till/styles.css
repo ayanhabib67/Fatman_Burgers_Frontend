@@ -1664,3 +1664,28 @@ body[data-me="waiter"] [data-tab="stock"]{display:none!important}
   .owner-tabs{width:fit-content;max-width:calc(100% - 36px);margin:16px auto 0;justify-self:center;flex-wrap:wrap;justify-content:center;border-radius:28px}
   .owner-tabs button{flex:0 0 auto;padding:8px 12px}
 }
+
+/* a vendor on credit: what is owed against the limit */
+.vn-bar{display:block;height:10px;border-radius:999px;background:var(--sky-mist);overflow:hidden;margin:10px 0 8px}
+.vn-bar i{display:block;height:100%;border-radius:999px;background:var(--matcha)}
+.vn-bar.warn i{background:var(--sky)}
+.vn-bar.over i{background:var(--berry)}
+.vn-row .vn-bar{margin:6px 0 2px;height:8px;max-width:420px}
+.vn-owe{display:block;margin-top:8px;font-size:14px;font-weight:700}
+.vn-owe.over{color:var(--danger)}
+.vn-credit{margin-top:16px;padding:18px 20px}
+.vn-credit.warn,.vn-due{box-shadow:inset 0 0 0 2px var(--sky)}
+.vn-credit.over,.vn-due.over{box-shadow:inset 0 0 0 2px var(--berry)}
+.vn-credit-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.vn-credit-top .stat-l{display:block}
+.vn-credit-top .num{font-size:40px;line-height:1.1;margin-right:8px}
+.vn-credit-top small{color:var(--mocha);font-weight:600}
+.vn-chip.hot{background:var(--espresso);color:var(--sky);font-size:14px;padding:6px 14px}
+.vn-due{border-radius:18px;padding:16px 18px}
+.vn-due .btn{width:100%;margin-top:12px}
+.vn-owed:empty{display:none}
+.vn-cr{display:flex;flex-direction:column;gap:12px}
+.vn-cr.hidden{display:none}
+.vn-cr input[type=date]{width:100%;min-width:0;min-height:48px;padding:8px 10px;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+.vn-cr .field{justify-content:flex-end}
+.vn-items{flex:none;max-height:190px;overflow-y:auto;border:1.5px solid var(--line);border-radius:12px;padding:4px 14px}
