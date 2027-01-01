@@ -1847,3 +1847,14 @@ body[data-me="waiter"] [data-tab="stock"]{display:none!important}
   .vn-sums{grid-template-columns:repeat(2,minmax(0,1fr))}
   .vn-dates{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+.vn-go-in{font-size:24px;line-height:1;color:var(--mocha)}
+.vn-entry-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.vn-entry-top .num{font-size:34px;line-height:1.1;color:var(--espresso)}
+.vn-entry-top small{font-family:var(--body);font-size:14px;color:var(--mocha)}
+.vn-entry{text-align:left}
+.vn-lines,.vn-changes{list-style:none;margin:0 0 14px;padding:0;text-align:left}
+.vn-lines li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.vn-changes li{padding:8px 0;border-bottom:1px solid var(--line)}
+.vn-changes b,.vn-changes span{display:block;font-size:14.5px}
+.vn-changes span{color:var(--mocha)}
+@media (max-width:760px){.vn-entry{grid-template-columns:repeat(2,minmax(0,1fr))}}

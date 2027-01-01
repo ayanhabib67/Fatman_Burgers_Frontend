@@ -13,7 +13,7 @@ var METHODS = [['Cheque', 'By Cheque'], ['Cash', 'By Cash'], ['Transfer', 'By Ac
 var ERR = {
   auth: 'Your sign-in has ended. Sign in again.', owner_only: 'Vendors are in POS Admin only.', not_allowed: 'This is not switched on for you. Ask the super admin.',
   no_name: 'Type the vendor\'s name.', exists: 'There is already a vendor with this name.', no_vendor: 'That vendor is not there any more.',
-  bad_dates: 'Pick both dates, the first one first.', too_long: 'Pick 100 days or fewer at a time.',
+  no_entry: 'That entry is not there any more.', bad_dates: 'Pick both dates, the first one first.', too_long: 'Pick 100 days or fewer at a time.',
   built_in: 'This vendor is always there and cannot be removed.', has_payments: 'This vendor has payments, so it stays.', no_payment: 'That payment is not there any more.',
   bad_amount: 'Type the amount that was paid.', bad_day: 'Pick the day it was paid, today or earlier.', bad_period: 'Pick both dates of the period, the first one first.',
   bad_limit: 'Type the credit limit.', bad_warn: 'The reminder has to start above 0 and not above the limit.', bad_opening: 'Type what was already owed, or 0.',
@@ -170,7 +170,7 @@ function dueOpen(id) {
 }
 
 /* ====== ALL THE MONEY GOING OUT ====== */
-var PERIODS = [['today', 'Today'], ['week', 'Last 7 days'], ['month', 'This month'], ['last', 'Last month'], ['dates', 'Pick dates']];
+var PERIODS = [['today', 'Today'], ['week', 'Last 7 days'], ['month', 'This month'], ['last', 'Last month'], ['dates', 'Custom date']];
 var GROUPS = [
   ['', 'Money out', 'Counter, admin and vendors together'],
   ['counter', 'From the counter', 'Entered on the till'],
@@ -184,6 +184,7 @@ function setPeriod(k) {
   if (k === 'today') s.from = s.to = t;
   else if (k === 'week') { s.from = T.stock.plusDays(t, -6); s.to = t; }
   else if (k === 'month') { s.from = m; s.to = t; }
+  else if (k === 'dates') { s.from = s.to = t; }
   else if (k === 'last') { s.from = last.slice(0, 8) + '01'; s.to = last; }
 }
 function loadOut() {
@@ -195,16 +196,49 @@ function loadOut() {
     if (s.view === 'all') draw();
   });
 }
+var TAGS = { counter: 'Counter', admin: 'Admin', vendor: 'Vendor', account: 'On account' };
+/* the shop's clock, whatever the device is set to */
+function clock(ms) { return new Date(ms).toLocaleTimeString('en-US', { timeZone: 'Asia/Karachi', hour: 'numeric', minute: '2-digit' }); }
+function shopDay(ms) { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }); }
+function isTime(ms) { return ms > 1e12; }
 function moneyRow(r) {
-  var tag = { counter: 'Counter', admin: 'Admin', vendor: 'Vendor', account: 'On account' }[r.group];
-  return '<div class="row' + (r.noPrice ? ' unpaid' : '') + '"><div class="row-main"><h3>' + esc(r.name) + ' <span class="vn-chip of-' + r.group + '">' + tag + '</span></h3><p>' +
-    esc([r.detail, (r.by ? (r.group === 'vendor' ? 'paid by ' : 'by ') + r.by : ''), r.group === 'account' ? 'entered ' + (r.side === 'admin' ? 'by admin' : 'at the counter') : '', r.how].filter(Boolean).join(' · ')) + '</p></div>' +
-    '<div class="row-side">' + (r.noPrice ? '<span class="badge Unpaid">no price yet</span>' : '<span class="row-amt' + (r.group === 'account' ? ' vn-soft' : '') + '">' + n0(r.amount) + '</span>') +
-    (r.vendor && vendor(r.vendor) ? '<button type="button" class="btn sm secondary" data-vn="open" data-id="' + esc(r.vendor) + '">Open</button>' : '') + '</div></div>';
+  return '<button type="button" class="row vn-row' + (r.noPrice ? ' unpaid' : '') + '" data-vn="entry" data-id="' + esc(r.id) + '"><span class="row-main"><b class="vn-name">' + esc(r.name) + ' <span class="vn-chip of-' + r.group + '">' + TAGS[r.group] + '</span></b><span class="vn-sub">' +
+    esc([isTime(r.at) && r.group !== 'vendor' ? clock(r.at) : '', r.detail, (r.by ? (r.group === 'vendor' ? 'paid by ' : 'by ') + r.by : ''), r.group === 'account' ? 'entered ' + (r.side === 'admin' ? 'by admin' : 'at the counter') : '', r.how].filter(Boolean).join(' · ')) + '</span></span>' +
+    '<span class="row-side">' + (r.noPrice ? '<span class="badge Unpaid">no price yet</span>' : '<span class="row-amt' + (r.group === 'account' ? ' vn-soft' : '') + '">' + n0(r.amount) + '</span>') + '<span class="vn-go-in" aria-hidden="true">›</span></span></button>';
+}
+/* one entry, opened: everything that was written down with it */
+function openEntry(id) {
+  var r = s.out && s.out.rows.filter(function (x) { return x.id === id; })[0];
+  if (!r) return;
+  var head = '<h2 id="modalTitle">' + esc(r.name) + '</h2><p class="vn-entry-top"><b class="num">' + (r.noPrice ? 'No price yet' : n0(r.amount) + ' <small>PKR</small>') + '</b> <span class="vn-chip of-' + r.group + '">' + TAGS[r.group] + '</span></p>';
+  T.openModal(head + '<div id="vnEntry" data-id="' + esc(id) + '"><p class="hint">Loading the details…</p></div><div class="modal-actions">' +
+    (r.vendor && vendor(r.vendor) ? '<button type="button" class="btn secondary" data-vn="entry-vendor" data-id="' + esc(r.vendor) + '">Open the vendor</button>' : '') + '<button type="button" class="btn primary" data-act="close-modal">Close</button></div>');
+  call('pos_spending_entry', { id: id }, function (bad, j) {
+    var box = $('vnEntry');
+    if (!box || box.getAttribute('data-id') !== id) return;   /* closed, or another one was opened */
+    box.innerHTML = bad ? '<p class="vn-note bad" role="alert">' + esc(bad) + '</p>' : entryHtml(r, j.entry);
+  });
+}
+function entryHtml(r, e) {
+  function bit(k, v) { return v ? '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>' : ''; }
+  var m = measure(e.s), q = e.q ? e.q / m.per : 0, pays = r.group === 'vendor', on = isTime(e.at) ? shopDay(e.at) : '';
+  var line = T.stock.lines().filter(function (l) { return l[0] === e.line; })[0];
+  return '<dl class="vn-dl vn-entry">' +
+    bit('Time', on ? clock(e.at) : e.time) + bit(pays ? 'Entered on' : 'Date', date(on || e.day)) +
+    bit(pays ? 'Paid on' : 'Counted in the day of', pays || (on && on !== e.day) ? date(e.day) : '') +
+    bit('Entered by', e.by) + bit('Entered at', e.side === 'admin' ? 'POS Admin' : 'Counter') +
+    bit('Paid by', e.paidBy) + bit('How it was paid', r.how.charAt(0).toUpperCase() + r.how.slice(1)) +
+    (pays ? bit('Payment period', period(e.from, e.to)) + bit('Material received', e.material) + bit('Quantity', num(e.qty).toLocaleString('en-US', { maximumFractionDigits: 3 }) + (e.unit ? ' ' + e.unit : '')) : '') +
+    (q ? bit('Stock item', e.item || itemName(e.s)) + bit('Quantity', weight(e)) + bit('Rate', r.noPrice ? '' : money2(Math.round(r.amount / q * 100) / 100) + ' per ' + m.unit) + bit('Weight', e.scale === null ? '' : e.scale ? 'From the scale' : 'Typed by hand') : '') +
+    bit('Bought from', e.supplier) + bit('Kind', e.type === 'run' ? 'Running cost' : e.type === 'stock' ? 'Stock' : '') + bit('Line of the books', line ? line[1] : '') + bit('Note', e.note) + '</dl>' +
+    (e.items && e.items.length > 1 ? '<h3 class="vn-day">On this receipt</h3><ul class="vn-lines">' + e.items.map(function (i) { return '<li><span>' + esc(i.name) + '</span><b>' + n0(i.amount) + '</b></li>'; }).join('') + '</ul>' : '') +
+    (e.changes.length ? '<h3 class="vn-day">Changed since</h3><ul class="vn-changes">' + e.changes.map(function (c) {
+      return '<li><b>' + esc(date(shopDay(c.at)) + ', ' + clock(c.at) + (c.by ? ', by ' + c.by : '')) + '</b>' + c.details.map(function (d) { return '<span>' + esc(d.k + ': ' + (d.from ? d.from + ' → ' : '') + (d.to || 'removed')) + '</span>'; }).join('') + '</li>';
+    }).join('') + '</ul>' : '');
 }
 function drawAll() {
   var h = '<div class="chips vn-per" role="group" aria-label="Dates">' + PERIODS.map(function (p) { return '<button type="button" data-vn="period" data-v="' + p[0] + '" aria-pressed="' + (p[0] === s.per) + '"' + (p[0] === s.per ? ' class="on"' : '') + '>' + p[1] + '</button>'; }).join('') + '</div>' +
-    (s.per === 'dates' ? '<div class="vn-dates">' + field('vnOutFrom', 'From', input('vnOutFrom', 'date', s.from)) + field('vnOutTo', 'To', input('vnOutTo', 'date', s.to)) + '</div>' : '');
+    (s.per === 'dates' ? '<div class="vn-dates">' + field('vnOutFrom', 'Date', input('vnOutFrom', 'date', s.from, 'max="' + T.stock.today() + '"')) + field('vnOutTo', 'Up to <small>(optional)</small>', input('vnOutTo', 'date', s.to === s.from ? '' : s.to, 'min="' + s.from + '" max="' + T.stock.today() + '"')) + '</div><p class="hint">For one day, pick only the first date. For more days, pick both.</p>' : '');
   if (s.outErr) return h + '<p class="vn-note bad" role="alert">' + esc(s.outErr) + ' <button type="button" class="btn small link" data-vn="again">Try again</button></p>';
   if (!s.out) return h + '<p class="hint">Loading the expenses…</p>';
   var t = s.out.totals, rows = s.out.rows.filter(function (r) { return !s.group || r.group === s.group; }), day = '', name = GROUPS.filter(function (g) { return g[0] === s.group; })[0][1];
@@ -459,7 +493,9 @@ function act(name, el) {
     case 'due-open': dueOpen(id); break;
     case 'list': case 'all': s.view = name; draw(); break;
     case 'expense': s.adding = !s.adding; drawTop(); break;
-    case 'period': setPeriod(el.getAttribute('data-v')); s.shown = PAGE; if (s.per !== 'dates') s.out = null; draw(); loadOut(); break;
+    case 'period': setPeriod(el.getAttribute('data-v')); s.shown = PAGE; s.out = null; draw(); loadOut(); break;
+    case 'entry': openEntry(id); break;
+    case 'entry-vendor': T.closeModal(); openVendor(id); break;
     case 'group': s.group = el.getAttribute('data-v'); s.shown = PAGE; draw(); break;
     case 'more': s.shown += PAGE * 2; draw(); break;
     case 'again': tab(); break;
@@ -487,8 +523,10 @@ document.addEventListener('submit', function (ev) { if (ev.target.id === 'vnForm
 document.addEventListener('submit', function (ev) { if (ev.target.id === 'oExpForm' && T.stock.otab() === 'vendors') setTimeout(afterExpense, 0); });
 document.addEventListener('change', function (ev) {
   if (ev.target.id !== 'vnOutFrom' && ev.target.id !== 'vnOutTo') return;
-  s.from = $('vnOutFrom').value; s.to = $('vnOutTo').value; s.shown = PAGE;
-  if (s.from && s.to) loadOut();
+  var from = $('vnOutFrom').value, to = $('vnOutTo').value;
+  if (!from) return;
+  s.from = from; s.to = to && to >= from ? to : from; s.shown = PAGE;
+  loadOut();
 });
 document.addEventListener('input', function (ev) {
   if (ev.target.id === 'vnCr') { $('vnCrBox').classList.toggle('hidden', !ev.target.checked); return; }

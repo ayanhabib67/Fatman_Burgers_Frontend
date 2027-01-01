@@ -66,6 +66,23 @@ export const hrClient = {
   patch: (path, body) =>
     request(path, { method: 'PATCH', body: JSON.stringify(body || {}) }),
   delete: (path) => request(path, { method: 'DELETE' }),
+  /** Saves a file the server makes, under the name the server gives it. */
+  save: async (path, fallbackName) => {
+    const response = await request(path, { method: 'GET', raw: true });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.message || 'Could not make the file');
+    }
+    const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1] || fallbackName;
+    const url = URL.createObjectURL(await response.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  },
   download: async (path) => {
     const response = await request(path, { method: 'GET', raw: true });
     if (!response.ok) throw new Error('Export failed');

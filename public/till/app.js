@@ -7025,6 +7025,7 @@ window.FATMAN_TILL = {
     stamped: function (rec) { rec.id = rec.id || newId(); rec.iso = isoNow(); rec.time = timeNow(); rec.by = whoName(); rec.u = nowMs(); return rec; },
     cash: function () { return more.moves; }, creditItems: function () { return creditItems; },
     localeDay: localeDay, newId: newId, money: money, curMonth: curMonth, otab: function () { return ui.otab; }, isWaiter: function () { return isRole('waiter'); },
+    lines: function () { return CFG.EXPENSE_LINES || DEFAULT_LINES; },
     names: function () { return livePeople().filter(function (p) { return p.role === 'staff' || p.role === 'waiter'; }).map(function (p) { return p.name; }); },
     save: function (kind, rec) {   /* a new record, or one already on the books that was changed */
       var list = kind === 'expenses' ? expenses : more[kind];
