@@ -108,13 +108,19 @@ input,select{font:inherit;color:inherit}
 .seg.onDark{background:rgba(255,255,255,.18);display:inline-flex}
 .seg.onDark button{color:#fff;padding:8px 20px;white-space:nowrap}
 .seg.onDark button.on{background:#fff;color:var(--espresso)}
-/* Today / This month / an earlier month, on the dark hero */
+/* Today / This month / Last month / any month / any day, on the dark hero */
 .period-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 select.month-pick{width:auto;min-height:52px;border:0;border-radius:14px;padding:8px 38px 8px 18px;font-weight:600;font-size:15px;color:#fff;cursor:pointer;
   background:rgba(255,255,255,.18) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center;
   -webkit-appearance:none;appearance:none}
 select.month-pick.on{color:var(--espresso);background-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%232b1a10' stroke-width='2'/%3E%3C/svg%3E")}
 select.month-pick option{color:#2b1a10;background:#fff}
+.day-pick{position:relative;display:inline-flex;align-items:center;min-height:52px;border-radius:14px;padding:8px 42px 8px 18px;font-weight:600;font-size:15px;color:#fff;white-space:nowrap;
+  background:rgba(255,255,255,.18) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='1.5' y='3' width='13' height='11.5' rx='2'/%3E%3Cpath d='M1.5 7h13M5 1v3M11 1v3'/%3E%3C/svg%3E") no-repeat right 14px center}
+.day-pick.on{color:var(--espresso);background-color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%232b1a10' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='1.5' y='3' width='13' height='11.5' rx='2'/%3E%3Cpath d='M1.5 7h13M5 1v3M11 1v3'/%3E%3C/svg%3E")}
+.day-pick:focus-within{outline:3px solid var(--sky);outline-offset:2px}
+.day-pick input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer}
+@media (max-width:480px){.period-row .seg{width:100%}.period-row .seg button{flex:1;padding:8px 6px}select.month-pick,.day-pick{flex:1 1 0;min-width:0}}
 /* page through long lists, newest first */
 .pager{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:6px;padding:6px 0}
 .pager-l{display:flex;flex-direction:column;align-items:center;font-weight:700;font-size:14px;color:var(--espresso);min-width:120px;text-align:center}
@@ -590,8 +596,7 @@ input:focus,select:focus{outline:none;border-color:var(--espresso);box-shadow:0 
 /* the big profit figure belongs to the Today tab only */
 .owner[data-otab]:not([data-otab="today"]) .owner-main{display:none}
 .owner[data-otab]:not([data-otab="today"]) .owner-hero{padding-bottom:6px}
-@media (min-width:1116px){.owner-tabs{width:fit-content;min-width:min(1044px,calc(100% - 36px));max-width:calc(100% - 36px);margin:16px auto 0}}
-@media (min-width:761px) and (max-width:1200px){.owner-tabs{max-width:calc(100vw - 36px);overflow-x:auto;scrollbar-width:none}.owner-tabs button{flex:1 0 auto;padding:8px 7px;font-size:14.5px}}
+@media (min-width:1116px){.owner-tabs{max-width:1044px;margin:16px auto 0}}
 .owner-hero{background:linear-gradient(180deg,rgba(24,16,11,.6),rgba(24,16,11,.82)),url('/img/counter-dusk.jpg') center 60%/cover;color:#fff;padding:0 0 30px}
 .owner-top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px}
 .owner-top .top-day{color:#fff}
@@ -1276,6 +1281,7 @@ body[data-me="waiter"] [data-act="remake-ask"]{display:none!important}
 .mx-slim.counter .mx-ico{background:#F5C538}
 .mx-slim.waiter .mx-ico{background:#A8D5B5}
 .mx-slim.perms .mx-ico{background:#D9C8F0}
+.mx-slim.activity .mx-ico{background:#F3B7AE}
 .mx-slim .mx-name b{font-size:22px;line-height:1.05}
 .mx-slim .mx-arrow{width:38px;height:38px;background:#141414;color:#fff}
 .mx-slim:hover .mx-arrow{transform:translateX(3px)}
@@ -1721,6 +1727,10 @@ body[data-me="waiter"] [data-tab="stock"]{display:none!important}
 
 /* ---------- sales report (31 Dec 2026, reports.js) ---------- */
 .rp{display:grid;gap:16px}
+.rp-pick{display:grid;gap:16px}
+.rp-pick .chips{flex-wrap:wrap}
+.rp-full button{font-weight:750}
+.rp-group h3{margin:0 0 8px;font-size:14px;color:var(--mocha)}
 .rp-days{display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:12px}
 .rp-days input{width:100%;min-width:0;min-height:48px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit;color:var(--espresso)}
 .rp-go{display:grid;grid-template-columns:2fr 1fr;gap:10px;max-width:560px}
@@ -1731,3 +1741,109 @@ body[data-me="waiter"] [data-tab="stock"]{display:none!important}
 .rp-note.bad{color:var(--danger)}
 .rp-in{padding-left:20px;display:grid;gap:6px;color:var(--mocha)}
 @media (max-width:520px){.rp-go{grid-template-columns:1fr}}
+
+/* ---------- vendors and their payments (1 Jan 2027, vendors.js) ---------- */
+.vn-btns{display:flex;gap:8px;flex-wrap:wrap}
+.vn-row{width:100%;text-align:left;min-height:68px;padding:12px 18px}
+.vn-row:hover{box-shadow:inset 0 0 0 1.5px var(--espresso)}
+.vn-name{display:block;font-size:17px;overflow-wrap:anywhere}
+.vn-sub{display:block;font-size:14px;color:var(--mocha);overflow-wrap:anywhere}
+.vn-row .row-amt small{color:var(--mocha)}
+.vn-find{margin:12px 0 0}
+.vn-find + .rows{margin-top:12px}
+.vn-foot{margin-top:14px}
+.btn.vn-back{margin-top:18px;padding-left:0}
+.vn-head a{color:inherit}
+.vn-head{margin-top:8px;align-items:flex-start}
+.vn-head .h{font-size:26px;overflow-wrap:anywhere}
+.vn-pay-h{margin-top:8px}
+.vn-note{font-weight:650}
+.vn-note.bad{color:var(--danger)!important}
+.vn-note:empty,.vn-warn:empty{display:none}
+.vn-warn{margin-top:10px;padding:10px 14px;border-radius:12px;background:var(--amber-wash);color:var(--amber);font-size:14.5px;font-weight:600}
+.vn-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 16px;max-width:760px}
+.vn-form .wide{grid-column:1/-1}
+.vn-form input[type=date]{width:100%;min-width:0;min-height:48px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+.vn-form .hint{min-height:1.4em}
+.vn-set{border:0;padding:0;margin:0;min-width:0}
+.vn-set legend{margin-bottom:8px;padding:0}
+.vn-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.vn-go{display:grid;gap:10px}
+.vn-pay{margin-bottom:12px;padding:18px 20px}
+.vn-pay-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.vn-pay-top>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.vn-pay-top h3{font-size:17px;font-weight:700}
+.vn-pay-top .num{font-size:24px;line-height:1.1;white-space:nowrap}
+.vn-pay-top .num small{font-family:var(--body);font-size:13px;font-weight:600;color:var(--mocha)}
+.vn-chip{padding:3px 10px;border-radius:999px;background:var(--sky-mist);font-size:13px;font-weight:700}
+.vn-dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 18px;margin:14px 0 10px}
+.vn-dl dt{font-size:13px;color:var(--mocha);font-weight:600}
+.vn-dl dd{margin:0;font-size:15.5px;font-weight:600;overflow-wrap:anywhere}
+.vn-pay-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:var(--mocha)}
+.vn-pay-foot .btn{min-height:44px}
+.vn-del{color:var(--danger)}
+@media (max-width:560px){
+  .vn-form{grid-template-columns:minmax(0,1fr)}
+  .vn-pair{gap:10px}
+  .vn-head .vn-btns,.vn-head .vn-btns .btn{width:100%}
+}
+
+/* the POS Admin tabs (1 Jan 2027): as wide as they need, on two lines where the screen is too narrow; a phone scrolls them */
+@media (min-width:761px){
+  .owner-tabs{width:fit-content;max-width:calc(100% - 36px);margin:16px auto 0;justify-self:center;flex-wrap:wrap;justify-content:center;border-radius:28px}
+  .owner-tabs button{flex:0 0 auto;padding:8px 12px}
+}
+
+/* a vendor on credit: what is owed against the limit */
+.vn-bar{display:block;height:10px;border-radius:999px;background:var(--sky-mist);overflow:hidden;margin:10px 0 8px}
+.vn-bar i{display:block;height:100%;border-radius:999px;background:var(--matcha)}
+.vn-bar.warn i{background:var(--sky)}
+.vn-bar.over i{background:var(--berry)}
+.vn-row .vn-bar{margin:6px 0 2px;height:8px;max-width:420px}
+.vn-owe{display:block;margin-top:8px;font-size:14px;font-weight:700}
+.vn-owe.over{color:var(--danger)}
+.vn-credit{margin-top:16px;padding:18px 20px}
+.vn-credit.warn,.vn-due{box-shadow:inset 0 0 0 2px var(--sky)}
+.vn-credit.over,.vn-due.over{box-shadow:inset 0 0 0 2px var(--berry)}
+.vn-credit-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.vn-credit-top .stat-l{display:block}
+.vn-credit-top .num{font-size:40px;line-height:1.1;margin-right:8px}
+.vn-credit-top small{color:var(--mocha);font-weight:600}
+.vn-chip.hot{background:var(--espresso);color:var(--sky);font-size:14px;padding:6px 14px}
+.vn-due{border-radius:18px;padding:16px 18px}
+.vn-due .btn{width:100%;margin-top:12px}
+.vn-owed:empty{display:none}
+.vn-cr{display:flex;flex-direction:column;gap:12px}
+.vn-cr.hidden{display:none}
+.vn-cr input[type=date]{width:100%;min-width:0;min-height:48px;padding:8px 10px;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+.vn-cr .field{justify-content:flex-end}
+.vn-items{flex:none;max-height:190px;overflow-y:auto;border:1.5px solid var(--line);border-radius:12px;padding:4px 14px}
+
+/* ---- All the money going out, on the Expenses page (1 Jan 2027) ---- */
+.vn-title{font-size:28px}
+.vn-seg{margin:12px 0 18px;max-width:420px}
+.vn-seg .tab-badge{margin-left:4px}
+#vnExp{max-width:560px;margin-bottom:20px}
+.vn-dates{display:grid;grid-template-columns:repeat(2,minmax(0,200px));gap:12px;margin-top:14px}
+.vn-dates input{width:100%;min-width:0;min-height:48px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+.vn-sums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 0}
+.vn-sum{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:14px 16px;border-radius:18px;background:#fff;text-align:left;color:var(--espresso);box-shadow:inset 0 0 0 1.5px transparent;transition:box-shadow .15s}
+.vn-sum:hover{box-shadow:inset 0 0 0 1.5px var(--line)}
+.vn-sum.on{box-shadow:inset 0 0 0 2px var(--espresso)}
+.vn-sum span{font-size:14px;font-weight:600}
+.vn-sum .num{font-size:28px;line-height:1.2}
+.vn-sum small{font-size:13px;color:var(--mocha)}
+.vn-sum.main{grid-column:1/-1;background:var(--espresso);color:#fff}
+.vn-sum.main .num{font-size:44px;line-height:1.1;color:var(--sky)}
+.vn-sum.main small{color:rgba(255,255,255,.75)}
+.vn-sum.main.on{box-shadow:inset 0 0 0 2px var(--sky)}
+.vn-day{margin:18px 0 8px;font-size:15px;font-weight:700;color:var(--mocha)}
+.vn-chip.of-vendor{background:var(--sky)}
+.vn-chip.of-admin{background:var(--espresso);color:#fff}
+.vn-chip.of-account{background:var(--amber-wash);color:var(--amber)}
+.vn-soft{color:var(--mocha)}
+.vn-more{margin-top:14px;width:100%}
+@media (max-width:760px){
+  .vn-sums{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .vn-dates{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

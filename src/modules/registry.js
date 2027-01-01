@@ -13,6 +13,7 @@ const mainNav = [
   { key: 'mine', label: 'My timesheet', path: '/hr/timesheets/me', perms: ['hr.mine'], own: true },
   { key: 'leave-me', label: 'Leave', path: '/hr/leave', perms: ['hr.mine'], own: true, unless: 'hr.leave' },
   { key: 'permissions', label: 'Permissions', path: '/hr/permissions', superOnly: true },
+  { key: 'activity', label: 'Activity', path: '/hr/activity', superOnly: true },
 ];
 
 const moreNav = [

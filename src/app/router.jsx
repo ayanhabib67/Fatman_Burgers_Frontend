@@ -46,6 +46,9 @@ const PunchLogsPage = lazy(() =>
 const PermissionsPage = lazy(() =>
   import('@/modules/access').then((m) => ({ default: m.PermissionsPage }))
 );
+const ActivityPage = lazy(() =>
+  import('@/modules/activity').then((m) => ({ default: m.ActivityPage }))
+);
 
 /** `need`: any of these permissions opens the page. Without one the person lands on their first page. */
 function LazyRoute({ need, superOnly = false, children }) {
@@ -206,6 +209,14 @@ export default function AppRouter() {
           element={
             <LazyRoute superOnly>
               <PermissionsPage />
+            </LazyRoute>
+          }
+        />
+        <Route
+          path="/hr/activity"
+          element={
+            <LazyRoute superOnly>
+              <ActivityPage />
             </LazyRoute>
           }
         />

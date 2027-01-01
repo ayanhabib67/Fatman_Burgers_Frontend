@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <link rel="preload" href="/fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/till/styles.css?v=20261231b">
+<link rel="stylesheet" href="/till/styles.css?v=20270101h">
 <link rel="stylesheet" href="/till/map.css?v=20261229e">
 </head>
 <body>
@@ -404,7 +404,7 @@
                     <p class="wgh-hint" id="wghQtyNote"></p>
                   </div>
                   <div id="wghAmtBox">
-                    <label for="wghAmt">Paid for it, in all</label>
+                    <label for="wghAmt">What it cost, in all</label>
                     <div class="wgh-in"><input type="number" id="wghAmt" inputmode="numeric" min="0" step="1" placeholder="0"><span>PKR</span></div>
                     <p class="wgh-hint" id="wghAmtNote"></p>
                   </div>
@@ -573,8 +573,10 @@
           <div class="seg onDark" id="periodSeg" role="group" aria-label="Period">
             <button type="button" data-v="today" class="on">Today</button>
             <button type="button" data-v="month">This month</button>
+            <button type="button" data-v="last">Last month</button>
           </div>
-          <select id="periodMonth" class="month-pick" aria-label="See an earlier month"></select>
+          <select id="periodMonth" class="month-pick" aria-label="Custom month"></select>
+          <label class="day-pick"><span id="periodDayLbl">Custom date</span><input type="date" id="periodDay" aria-label="Custom date"></label>
         </div>
         <p class="hero-l">Net profit</p>
         <p class="hero-v"><b id="sNet" class="num">0</b> <span>PKR</span></p>
@@ -590,6 +592,7 @@
     <button type="button" data-otab="accounts">Accounts <b id="oTabOwed" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="credit">Credit <b id="oTabCredit" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="advance">Advances</button>
+    <button type="button" data-otab="vendors">Expenses <b id="oTabVendors" class="tab-badge hidden">0</b></button>
     <button type="button" data-otab="days">Close day</button>
     <button type="button" data-otab="deals">Deals</button>
     <button type="button" data-otab="stock">Inventory <b id="oTabLow" class="tab-badge hidden">0</b></button>
@@ -715,6 +718,7 @@
    <div id="oDelivery" class="hidden"></div>
 
    <div id="oAdvance" class="hidden"></div>
+   <div id="oVendors" class="hidden"><div id="vnTop"></div><div id="vnExp" class="hidden"></div><div id="vnBody"></div></div>
 
    <div id="oCredit" class="hidden">
    <!-- one view for both: it sits here for the owner and moves into the counter's Credit tab there -->
@@ -922,15 +926,16 @@
 <div id="receipt"></div>
 
 <!-- v: change it when config.js and app.js change together, so a browser never mixes an old one with a new one -->
-<script src="/till/config.js?v=20261231b"></script>
+<script src="/till/config.js?v=20270101a"></script>
 <script src="/till/tax.js"></script>
 <script src="/till/qr.js"></script>
-<script src="/till/app.js?v=20261231b"></script>
+<script src="/till/app.js?v=20270101h"></script>
 <script src="/till/gas.js"></script>
 <script src="/till/reviews.js"></script>
-<script src="/till/reports.js?v=20261231a"></script>
-<script src="/till/stock.js?v=20261225c"></script>
+<script src="/till/reports.js?v=20270101a"></script>
+<script src="/till/stock.js?v=20270101e"></script>
 <script src="/till/advance.js?v=20261225b"></script>
+<script src="/till/vendors.js?v=20270101g"></script>
 <script src="/till/map.js?v=20261229e"></script>
 <script src="/till/delivery.js?v=20261229e"></script>
 </body>

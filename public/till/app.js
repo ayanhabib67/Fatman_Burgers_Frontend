@@ -183,8 +183,9 @@ var OWNER_IDLE_MS = 5 * 60 * 1000;
 var orders = [], expenses = [], voided = [], cart = [], seq = 0, customItems = [];
 var storageOK = true, paper80 = true, matchaLocal = true, dirty = false;
 var role = null, period = 'today', voidAll = false;
-/* period is 'today', 'month' (this month) or 'past' (pastMonth, read from the server) */
-var pastMonth = '', hist = { month: '', orders: [], expenses: [], voided: [], state: '', err: '' };
+/* period is 'today', 'month' (this month), or read from the server: 'last' (last month), 'past' (pastMonth, any month)
+   and 'day' (pastDay, any one day; pastMonth is then the month it is in) */
+var pastMonth = '', pastDay = '', hist = { month: '', orders: [], expenses: [], voided: [], state: '', err: '' };
 var ordPage = 0, expPage = 0, ORD_PAGE = 25, EXP_PAGE = 10;
 var syncing = false, syncAgain = false, syncTimer = null, lastId = 0, lastActive = Date.now();
 var ui = { cat: 'All', q: '', channel: 'Counter', payment: 'Cash', disc: 0, deal: null, waiter: '', tab: 'sell', otab: 'today', ordersPay: 'Unpaid', ordSvc: 'All', ordQ: '', payNow: false, bExpType: 'stock', oExpType: 'stock' };
@@ -238,13 +239,15 @@ function bizLabel() {
 /* Older records only carry a device-formatted date, newer ones an ISO date. */
 function onDay(iso, legacy) { return iso ? iso === isoNow() : legacy === localeDay(); }
 function isToday(x) { return onDay(x.iso, x.date); }
-function periodMonth() { return period === 'past' && pastMonth ? pastMonth : curMonth(); }
+function periodPast() { return period === 'past' || period === 'last' || period === 'day'; }
+function periodMonth() { return periodPast() && pastMonth ? pastMonth : curMonth(); }
+function dayLabel(iso) { var p = String(iso).split('-'); return +p[2] + ' ' + monthLabel(iso); }
 function monthLabel(ym) { var p = String(ym).split('-'); return new Date(+p[0], +p[1] - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }); }
-/* 'today', 'this month' or 'November 2026' for labels; periodWord() reads in a sentence */
-function periodName() { return period === 'today' ? 'today' : period === 'past' ? monthLabel(pastMonth) : 'this month'; }
-function periodWord() { return period === 'past' ? 'in ' + monthLabel(pastMonth) : periodName(); }
-function inPeriod(x) { return period === 'today' ? isToday(x) : (x.iso || '').slice(0, 7) === periodMonth(); }
-function inPeriodVoid(v) { return period === 'today' ? onDay(v.voidedIso, v.voidedDate) : (v.voidedIso || '').slice(0, 7) === periodMonth(); }
+/* 'today', 'this month', 'November 2026' or '15 November 2026' for labels; periodWord() reads in a sentence */
+function periodName() { return period === 'today' ? 'today' : period === 'day' ? dayLabel(pastDay) : periodPast() ? monthLabel(pastMonth) : 'this month'; }
+function periodWord() { return period === 'day' ? 'on ' + dayLabel(pastDay) : periodPast() ? 'in ' + monthLabel(pastMonth) : periodName(); }
+function inPeriod(x) { return period === 'today' ? isToday(x) : period === 'day' ? x.iso === pastDay : (x.iso || '').slice(0, 7) === periodMonth(); }
+function inPeriodVoid(v) { return period === 'today' ? onDay(v.voidedIso, v.voidedDate) : period === 'day' ? v.voidedIso === pastDay : (v.voidedIso || '').slice(0, 7) === periodMonth(); }
 function paidToday(o) {
   if (o.paidIso) return o.paidIso === isoNow();
   if (o.paidDate) return o.paidDate === localeDay();
@@ -743,6 +746,7 @@ function apiSync(cb, round) {
     (res.rows || []).forEach(function (r) { if (Array.isArray(r) && typeof r[0] === 'string') (d[r[0]] = d[r[0]] || []).push(r[1]); });
     var grew = mergeRemote(d);
     serverLostAt = 0;
+    if (Array.isArray(res.credit)) setCreditItems(res.credit);
     if (res.kitchen && typeof res.kitchen === 'object') {
       var kSeen = num(res.kitchen.seen);
       kitchenCfg = { on: res.kitchen.on === true, seen: kSeen, ago: kSeen ? Math.max(0, num(res.now) - kSeen) : Infinity };
@@ -1145,6 +1149,7 @@ function signedIn(a, hr) {
   hrIssued = (hr && hr.token) || '';
   try { if (hrIssued) localStorage.setItem(HR_TOKEN_KEY, hrIssued); else localStorage.removeItem(HR_TOKEN_KEY); } catch (e) {}
   lastActive = Date.now();
+  if (can('pos.vendors') && window.FATMAN_VENDORS) window.FATMAN_VENDORS.due(acct.tokens.owner);
   if (hasModules()) { openModules(); return; }
   var d = mySides()[0];
   if (d === 'hr') {
@@ -1173,7 +1178,8 @@ function openModules() {
 var MOD_ICON = {
   counter: '<path d="M4 11h16l1.2 8.2a1.6 1.6 0 0 1-1.6 1.8H4.4a1.6 1.6 0 0 1-1.6-1.8z"/><path d="M7 11V4.5h7V11M17 11V7.5h-3M7.5 15h.01M12 15h.01M16.5 15h.01"/>',
   waiter: '<path d="M3 17h18M5 17a7 7 0 0 1 14 0M12 10V7.5M10.4 7.5h3.2"/><path d="M4.5 20.5h15"/>',
-  perms: '<circle cx="8.2" cy="8.2" r="4.4"/><path d="M11.4 11.4L20.5 20.5M16.4 16.4l2.6-2.6M13.7 13.7l2-2"/>'
+  perms: '<circle cx="8.2" cy="8.2" r="4.4"/><path d="M11.4 11.4L20.5 20.5M16.4 16.4l2.6-2.6M13.7 13.7l2-2"/>',
+  activity: '<circle cx="12" cy="12" r="8.8"/><path d="M12 7v5.2l3.4 2"/>'
 };
 function slimCard(k, name, sub) {
   return '<button type="button" class="mx-slim ' + k + '" data-act="mod-' + k + '">' +
@@ -1192,7 +1198,7 @@ function drawModules() {
   $('mxGrid').setAttribute('data-big', (pos ? 1 : 0) + (hr ? 1 : 0));
   $('mxMore').innerHTML = (hasSide('counter') ? slimCard('counter', 'Counter', 'Ring orders and run the drawer') : '') +
     (hasSide('waiter') ? slimCard('waiter', 'Waiter', 'Take orders at the tables') : '') +
-    (acct.super ? slimCard('perms', 'Department permissions', 'Who can open and change what') : '');
+    (acct.super ? slimCard('perms', 'Department permissions', 'Who can open and change what') + slimCard('activity', 'Activity', 'Who changed what, and when') : '');
   $('mxMore').classList.toggle('hidden', !$('mxMore').innerHTML);
   $('modSub').textContent = (pos && can('pos.today')) || (hr && hrFigures()) ? 'Here is today so far. Pick where to go.' : 'Pick where to go.';
   loadModData();
@@ -1633,6 +1639,15 @@ function openHr(path) {
 var STATION_KEY = 'whipped_pos_station' + SUF, KP_KEY = 'whipped_pos_kp' + SUF;
 var stationOn = false;
 try { stationOn = localStorage.getItem(STATION_KEY) === '1'; } catch (e) {}
+/* the stock items a vendor brings on credit, kept for when the till is offline */
+var CREDIT_ITEMS_KEY = 'fatman_credit_items_v1', creditItems = [];
+try { creditItems = JSON.parse(localStorage.getItem(CREDIT_ITEMS_KEY) || '[]') || []; } catch { creditItems = []; }
+function setCreditItems(list) {
+  list = list.map(num);
+  if (JSON.stringify(list) === JSON.stringify(creditItems)) return;
+  creditItems = list;
+  try { localStorage.setItem(CREDIT_ITEMS_KEY, JSON.stringify(list)); } catch { /* no storage: asked again at the next sync */ }
+}
 var kitchenCfg = { on: false, seen: 0, ago: 0 };
 var lastSyncAt = 0, orderNoBusy = false;
 var kpSig = {}, kpQuiet = {}, kpBusy = {};   /* slips this device printed or claimed (key -> contents), claims still to send, claims on their way */
@@ -4297,11 +4312,12 @@ function showOTab(t) {
   [].forEach.call($('oTabs').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-otab') === t); });
   if (t === 'pass') renderPass(); if (t === 'settings') { renderStaff(); loadLog(); loadWaiterPins(); renderKitchenOwner(); } if (t === 'deals') loadDeals(); if (t === 'gas' && window.FATMAN_GAS) window.FATMAN_GAS.tab(); if (t === 'reviews' && window.FATMAN_REVIEWS) window.FATMAN_REVIEWS.tab();
   if (t === 'reports' && window.FATMAN_REPORTS) window.FATMAN_REPORTS.tab();
+  if (window.FATMAN_VENDORS) { window.FATMAN_VENDORS.place(t); if (t === 'vendors') window.FATMAN_VENDORS.tab(); }
   if (t === 'stock') renderStock();
   if (window.FATMAN_ADV) window.FATMAN_ADV.show(t);
   if (window.FATMAN_DLV) window.FATMAN_DLV.show(t);
   if (t === 'credit') { placeCreditView(false); if (creditMonth && creditMonth !== curMonth() && creditHist.month !== creditMonth) loadCreditMonth(creditMonth); else renderCredit(); }
-  ['today', 'pass', 'accounts', 'credit', 'advance', 'days', 'deals', 'stock', 'shelf', 'settings', 'gas', 'reviews', 'reports', 'delivery'].forEach(function (k) {
+  ['today', 'pass', 'accounts', 'credit', 'advance', 'vendors', 'days', 'deals', 'stock', 'shelf', 'settings', 'gas', 'reviews', 'reports', 'delivery'].forEach(function (k) {
     var el = $('o' + k.charAt(0).toUpperCase() + k.slice(1)); if (el) el.classList.toggle('hidden', k !== t);
   });
   window.scrollTo(0, 0);
@@ -5626,17 +5642,17 @@ function drawChart(cols) {
 }
 function renderChart(list) {
   var cols = [], i;
-  if (period === 'today') {
+  if (period === 'today' || period === 'day') {
     var by = {}; list.forEach(function (o) { var clock = displayClock(o); if (!clock) return; var hr = clock.h; by[hr] = (by[hr] || 0) + o.total; });
     var hrs = []; for (i = 0; i < 24; i++) hrs.push((DAY_CUTOFF_HOUR + i) % 24);
     var a = hrs.indexOf(11), b = hrs.indexOf(2);
     if (a < 0 || b < a) { a = 0; b = 23; }
     hrs.forEach(function (hr, ix) { if (by[hr]) { if (ix < a) a = ix; if (ix > b) b = ix; } });
     for (i = a; i <= b; i++) cols.push({ l: hourLabel(hrs[i]), t: hourLabel(hrs[i]) + 'm', v: by[hrs[i]] || 0 });
-    $('chartTitle').textContent = 'Sales by hour';
+    $('chartTitle').textContent = 'Sales by hour' + (period === 'day' ? ' ' + periodWord() : '');
   } else {
     var ym = periodMonth(), ymP = ym.split('-');
-    var byDay = {}, days = period === 'past' ? new Date(+ymP[0], +ymP[1], 0).getDate() : bizDate().getDate();
+    var byDay = {}, days = periodPast() ? new Date(+ymP[0], +ymP[1], 0).getDate() : bizDate().getDate();
     list.forEach(function (o) { if (o.iso) byDay[o.iso] = (byDay[o.iso] || 0) + o.total; });
     for (i = 1; i <= days; i++) { var iso = ym + '-' + ('0' + i).slice(-2); cols.push({ l: String(i), t: iso, v: byDay[iso] || 0 }); }
     $('chartTitle').textContent = 'Sales by day ' + periodWord();
@@ -5764,7 +5780,7 @@ function signNow(name) {
 }
 /* Earlier months (10 Dec 2026): a device keeps only its last KEEP_DAYS days, so a month the owner picks
    is read from the server (pos_history) and laid over what this device still holds. Read-only. */
-function histOn() { return period === 'past' && hist.month === pastMonth; }
+function histOn() { return periodPast() && hist.month === pastMonth; }
 function mergeById(server, local) {
   var by = {}, out = [];
   (server || []).forEach(function (r) { if (r && r.id != null) by[r.id] = r; });
@@ -5793,34 +5809,50 @@ function loadHistory(m) {
       hist.orders = res.orders || []; hist.expenses = res.expenses || []; hist.voided = res.voided || [];
       hist.state = res.truncated ? 'truncated' : 'ok';
     }
-    if (role === 'owner' && period === 'past' && pastMonth === m) renderOwner();
+    if (role === 'owner' && periodPast() && pastMonth === m) renderOwner();
   });
 }
 function histNote() {
-  if (period !== 'past') return '';
-  var m = monthLabel(pastMonth);
+  if (!periodPast()) return '';
+  var m = periodName();
   if (hist.state === 'loading') return 'Loading ' + m + ' from the server… ';
   if (hist.state === 'error') return 'Could not load ' + m + ' from the server (' + hist.err + '). Showing only what this device still holds. ';
   if (hist.state === 'local') return 'Showing only what this device holds for ' + m + '. ';
-  if (hist.state === 'truncated') return m + ' has more records than the server sends at once; figures may be short. ';
+  if (hist.state === 'truncated') return monthLabel(pastMonth) + ' has more records than the server sends at once; figures may be short. ';
   return '';
 }
 function fillMonthPick() {
   var sel = $('periodMonth'); if (!sel) return;
   var cur = curMonth();
   if (sel.getAttribute('data-for') !== cur) {
-    var p = cur.split('-'), y = +p[0], mo = +p[1], h = '<option value="">Earlier month</option>';
+    var p = cur.split('-'), y = +p[0], mo = +p[1], h = '<option value="">Custom month</option>';
     for (var i = 0; i < 24; i++) { mo--; if (mo < 1) { mo = 12; y--; } var ym = y + '-' + ('0' + mo).slice(-2); h += '<option value="' + ym + '">' + esc(monthLabel(ym)) + '</option>'; }
     sel.innerHTML = h; sel.setAttribute('data-for', cur);
   }
   sel.value = period === 'past' ? pastMonth : '';
   sel.classList.toggle('on', period === 'past');
+  fillDayPick(sel.options[sel.options.length - 1].value + '-01');
 }
-function setPeriod(v, m) {
-  period = v; pastMonth = v === 'past' ? m : ''; ordPage = 0; expPage = 0;
+function fillDayPick(first) {
+  var inp = $('periodDay'), v = period === 'day' ? pastDay : ''; if (!inp) return;
+  /* set only when they change: setting them again loses the digit being typed */
+  if (inp.min !== first) inp.min = first;
+  if (inp.max !== isoNow()) inp.max = isoNow();
+  if (inp.value !== v && document.activeElement !== inp) inp.value = v;   /* a date being typed is left alone */
+  $('periodDayLbl').textContent = v ? dayWord(v) + ' ' + v.slice(0, 4) : 'Custom date';
+  inp.parentNode.classList.toggle('on', !!v);
+}
+/* x: the month for 'past', the day for 'day' */
+var dayTimer = null;
+function setPeriod(v, x) {
+  clearTimeout(dayTimer);
+  if (v === 'day' && x === isoNow()) v = 'today';
+  period = v; ordPage = 0; expPage = 0;
+  pastDay = v === 'day' ? x : '';
+  pastMonth = v === 'past' ? x : v === 'last' ? shiftMonth(curMonth(), -1) : v === 'day' ? x.slice(0, 7) : '';
   setSeg('periodSeg', v);
   fillMonthPick();
-  if (v === 'past') loadHistory(m); else renderOwner();
+  if (periodPast()) loadHistory(pastMonth); else renderOwner();
 }
 /* Long lists show a page at a time, newest first. */
 function pagerHtml(kind, page, pages, total, size) {
@@ -6821,6 +6853,7 @@ function onClick(ev) {
     case 'mod-waiter': openSide('waiter'); break;
     case 'mod-hr': openHr(); break;
     case 'mod-perms': openHr('/permissions'); break;
+    case 'mod-activity': openHr('/activity'); break;
     case 'mod-back': if (role && hasModules()) openModules(); break;
     case 'own-eye': (function () {
       var p = $('ownPass'), show = p.type === 'password';
@@ -6914,6 +6947,16 @@ function init() {
   });
   bindSeg('periodSeg', function (v) { setPeriod(v); });
   if ($('periodMonth')) $('periodMonth').addEventListener('change', function () { if (this.value) setPeriod('past', this.value); else setPeriod('month'); });
+  if ($('periodDay')) {
+    $('periodDay').addEventListener('change', function () {
+      if (!this.value) { if (period === 'day' && !this.validity.badInput) setPeriod('today'); return; }
+      var v = this.value;
+      clearTimeout(dayTimer);
+      if (this.validity.valid) dayTimer = setTimeout(function () { setPeriod('day', v); }, 300);   /* typed by hand, every digit is a change; a year half typed is out of range */
+    });
+    /* the whole button opens the calendar, not only the small icon */
+    $('periodDay').addEventListener('click', function () { try { this.showPicker(); } catch (e) { /* older browser: its own way of opening */ } });
+  }
   bindSeg('voidSeg', function (v) { voidAll = v === 'all'; renderVoid(); });
   bindSeg('paperSeg', function (v) { paper80 = v === '80'; save(); toast('Receipts set to ' + v + ' mm paper'); });
   $('matchaMode').addEventListener('change', function () { matchaLocal = this.value === 'local'; save(); toast('Matcha cost updated'); });
@@ -6962,9 +7005,15 @@ function init() {
 }
 /* gas.js (the gas cylinders' scale, 11 Dec 2026) works through these */
 window.FATMAN_TILL = {
-  $: $, api: api, token: token, can: can, esc: esc, toast: toast, openModal: openModal, closeModal: closeModal, showOTab: showOTab, showTab: showTab, ring: ring, sync: runSync,
+  $: $, api: api, token: token, can: can, esc: esc, toast: toast, openModal: openModal, closeModal: closeModal, showOTab: showOTab, showTab: showTab, ring: ring,
   station: function () { return stationOn; }, waiter: function () { return isRole('waiter'); }, printSlip: reslip, printBill: function (id) { var o = findOrder(id); if (o) printReceipt(o); },
   role: function () { return authRole(); }, otab: function () { return ui.otab; },
+  me: function () { return acct && !acct.super ? acct.name : ''; },   /* the person's name; nobody in particular for the super admin */
+  /* from a reminder at sign-in to the Vendors page; false when POS Admin did not open */
+  toVendors: function () { if (role !== 'owner' || modulesShown()) openSide('pos'); if (role !== 'owner') return false; showOTab('vendors'); return true; },
+  sync: runSync,
+  ownerToken: function () { return (acct && acct.tokens.owner) || ''; },
+  atCounter: function () { return !!role && role !== 'owner' && !modulesShown(); },
   onWeigh: function () { if (window.FATMAN_STOCK) window.FATMAN_STOCK.paintScale(); },
   /* the inventory (stock.js, 25 Dec 2026) reads the books and saves to them through these */
   stock: {
@@ -6974,7 +7023,7 @@ window.FATMAN_TILL = {
     moves: function () { return more.stockmoves.filter(function (m) { return !m.deleted; }); }, orders: function () { return orders; },
     minDay: minDay, today: isoNow, plusDays: plusDays, dayText: dayText, shortTime: shortTime, n0: n0, num: num, txt: txt, none: none, setNum: setNum, setSeg: setSeg, bindSeg: bindSeg,
     stamped: function (rec) { rec.id = rec.id || newId(); rec.iso = isoNow(); rec.time = timeNow(); rec.by = whoName(); rec.u = nowMs(); return rec; },
-    cash: function () { return more.moves; },
+    cash: function () { return more.moves; }, creditItems: function () { return creditItems; },
     localeDay: localeDay, newId: newId, money: money, curMonth: curMonth, otab: function () { return ui.otab; }, isWaiter: function () { return isRole('waiter'); },
     names: function () { return livePeople().filter(function (p) { return p.role === 'staff' || p.role === 'waiter'; }).map(function (p) { return p.name; }); },
     save: function (kind, rec) {   /* a new record, or one already on the books that was changed */
