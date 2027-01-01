@@ -12,7 +12,7 @@ var METHODS = [['Cheque', 'By Cheque'], ['Cash', 'By Cash'], ['Transfer', 'By Ac
 var ERR = {
   auth: 'Your sign-in has ended. Sign in again.', owner_only: 'Vendors are in POS Admin only.', not_allowed: 'This is not switched on for you. Ask the super admin.',
   no_name: 'Type the vendor\'s name.', exists: 'There is already a vendor with this name.', no_vendor: 'That vendor is not there any more.',
-  has_payments: 'This vendor has payments, so it stays.', no_payment: 'That payment is not there any more.',
+  built_in: 'This vendor is always there and cannot be removed.', has_payments: 'This vendor has payments, so it stays.', no_payment: 'That payment is not there any more.',
   bad_amount: 'Type the amount that was paid.', bad_day: 'Pick the day it was paid, today or earlier.', bad_period: 'Pick both dates of the period, the first one first.',
   bad_limit: 'Type the credit limit.', bad_warn: 'The reminder has to start above 0 and not above the limit.', bad_opening: 'Type what was already owed, or 0.',
   bad_since: 'Pick the day to count from, today or earlier.', no_items: 'Pick what this vendor brings.', item_taken: 'Another credit vendor already brings one of these items.',
@@ -262,7 +262,7 @@ function askVendor(v) {
     '<label for="vnTel">Phone (optional)</label><input type="tel" id="vnTel" maxlength="30" autocomplete="off" value="' + esc(v ? v.phone : '') + '">' +
     creditFields(v) +
     '<p class="vn-note bad" id="vnBadV" role="alert"></p>' +
-    '<div class="modal-actions">' + (v && !v.count ? '<button type="button" class="btn danger" data-vn="vendor-del">Remove</button>' : '<button type="button" class="btn secondary" data-act="close-modal">Cancel</button>') +
+    '<div class="modal-actions">' + (v && !v.count && !v.fixed ? '<button type="button" class="btn danger" data-vn="vendor-del">Remove</button>' : '<button type="button" class="btn secondary" data-act="close-modal">Cancel</button>') +
     '<button type="button" class="btn primary" data-vn="vendor-save" data-id="' + esc(v ? v.id : newId()) + '">Save</button></div>');
 }
 function say(bad) { var el = $('vnBadV'); if (el) el.textContent = bad; else T.toast(bad); }
