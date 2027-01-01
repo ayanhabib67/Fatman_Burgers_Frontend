@@ -1281,6 +1281,7 @@ body[data-me="waiter"] [data-act="remake-ask"]{display:none!important}
 .mx-slim.counter .mx-ico{background:#F5C538}
 .mx-slim.waiter .mx-ico{background:#A8D5B5}
 .mx-slim.perms .mx-ico{background:#D9C8F0}
+.mx-slim.activity .mx-ico{background:#F3B7AE}
 .mx-slim .mx-name b{font-size:22px;line-height:1.05}
 .mx-slim .mx-arrow{width:38px;height:38px;background:#141414;color:#fff}
 .mx-slim:hover .mx-arrow{transform:translateX(3px)}

@@ -1168,7 +1168,8 @@ function openModules() {
 var MOD_ICON = {
   counter: '<path d="M4 11h16l1.2 8.2a1.6 1.6 0 0 1-1.6 1.8H4.4a1.6 1.6 0 0 1-1.6-1.8z"/><path d="M7 11V4.5h7V11M17 11V7.5h-3M7.5 15h.01M12 15h.01M16.5 15h.01"/>',
   waiter: '<path d="M3 17h18M5 17a7 7 0 0 1 14 0M12 10V7.5M10.4 7.5h3.2"/><path d="M4.5 20.5h15"/>',
-  perms: '<circle cx="8.2" cy="8.2" r="4.4"/><path d="M11.4 11.4L20.5 20.5M16.4 16.4l2.6-2.6M13.7 13.7l2-2"/>'
+  perms: '<circle cx="8.2" cy="8.2" r="4.4"/><path d="M11.4 11.4L20.5 20.5M16.4 16.4l2.6-2.6M13.7 13.7l2-2"/>',
+  activity: '<circle cx="12" cy="12" r="8.8"/><path d="M12 7v5.2l3.4 2"/>'
 };
 function slimCard(k, name, sub) {
   return '<button type="button" class="mx-slim ' + k + '" data-act="mod-' + k + '">' +
@@ -1187,7 +1188,7 @@ function drawModules() {
   $('mxGrid').setAttribute('data-big', (pos ? 1 : 0) + (hr ? 1 : 0));
   $('mxMore').innerHTML = (hasSide('counter') ? slimCard('counter', 'Counter', 'Ring orders and run the drawer') : '') +
     (hasSide('waiter') ? slimCard('waiter', 'Waiter', 'Take orders at the tables') : '') +
-    (acct.super ? slimCard('perms', 'Department permissions', 'Who can open and change what') : '');
+    (acct.super ? slimCard('perms', 'Department permissions', 'Who can open and change what') + slimCard('activity', 'Activity', 'Who changed what, and when') : '');
   $('mxMore').classList.toggle('hidden', !$('mxMore').innerHTML);
   $('modSub').textContent = (pos && can('pos.today')) || (hr && hrFigures()) ? 'Here is today so far. Pick where to go.' : 'Pick where to go.';
   loadModData();
@@ -6808,6 +6809,7 @@ function onClick(ev) {
     case 'mod-waiter': openSide('waiter'); break;
     case 'mod-hr': openHr(); break;
     case 'mod-perms': openHr('/permissions'); break;
+    case 'mod-activity': openHr('/activity'); break;
     case 'mod-back': if (role && hasModules()) openModules(); break;
     case 'own-eye': (function () {
       var p = $('ownPass'), show = p.type === 'password';

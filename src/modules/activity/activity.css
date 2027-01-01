@@ -1,0 +1,36 @@
+/* Activity: who changed what. Something removed or voided carries a red edge. */
+.ac-filters { display: grid; gap: 12px; }
+.ac-filters .avatar { margin-left: -8px; }
+.ac-areas button { min-height: 38px; padding: 0 14px; font-size: 14px; }
+.ac-removed { color: var(--ac-red); }
+.ac-filters, .ac-list { --ac-red: #b3202a; }
+.chips .ac-removed.on { background: var(--ac-red); color: #fff; }
+.ac-day { display: flex; align-items: center; gap: 10px; font-weight: 750; }
+
+.ac-date { margin: 6px 0 0; font: 400 24px/1.1 var(--display); letter-spacing: 0.02em; text-transform: uppercase; }
+.page-card.ac-list { margin: 0; padding: 0; list-style: none; overflow: hidden; }
+.ac-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; padding: 15px 20px; border-left: 5px solid transparent; }
+.ac-row + .ac-row { border-top: 1px solid var(--line); }
+.ac-row.bad { border-left-color: var(--ac-red); }
+.ac-row p { margin: 0; }
+.ac-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; font-size: 14.5px; }
+.ac-who span { padding: 2px 8px; border-radius: 7px; background: var(--mustard-mist); font-size: 12.5px; font-weight: 750; }
+.ac-row .ac-text { margin-top: 2px; font-size: 17px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.ac-row.bad .ac-text { color: var(--ac-red); }
+.ac-row time { padding-top: 2px; color: var(--mocha); font-size: 14px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ac-details { display: grid; gap: 3px; margin: 7px 0 0; font-size: 14.5px; line-height: 1.4; }
+.ac-details > div { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 10px; }
+.ac-details dt { color: var(--mocha); }
+.ac-details dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.ac-details s { color: var(--mocha); font-weight: 500; }
+.ac-err { margin: 0; color: #b3202a; font-weight: 700; }
+.ac-more { justify-self: center; }
+
+@media (max-width: 640px) {
+  .ac-filters .chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -14px; padding: 2px 14px; scrollbar-width: none; }
+  .ac-filters .chips button { flex: none; }
+  .ac-row { gap: 11px; padding: 14px; }
+  .ac-row .avatar { --s: 36px !important; }
+  .ac-row .ac-text { font-size: 16px; }
+  .ac-details > div { grid-template-columns: 92px minmax(0, 1fr); }
+}
