@@ -4296,7 +4296,7 @@ function showOTab(t) {
   [].forEach.call($('oTabs').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-otab') === t); });
   if (t === 'pass') renderPass(); if (t === 'settings') { renderStaff(); loadLog(); loadWaiterPins(); renderKitchenOwner(); } if (t === 'deals') loadDeals(); if (t === 'gas' && window.FATMAN_GAS) window.FATMAN_GAS.tab(); if (t === 'reviews' && window.FATMAN_REVIEWS) window.FATMAN_REVIEWS.tab();
   if (t === 'reports' && window.FATMAN_REPORTS) window.FATMAN_REPORTS.tab();
-  if (t === 'vendors' && window.FATMAN_VENDORS) window.FATMAN_VENDORS.tab();
+  if (window.FATMAN_VENDORS) { window.FATMAN_VENDORS.place(t); if (t === 'vendors') window.FATMAN_VENDORS.tab(); }
   if (t === 'stock') renderStock();
   if (window.FATMAN_ADV) window.FATMAN_ADV.show(t);
   if (t === 'credit') { placeCreditView(false); if (creditMonth && creditMonth !== curMonth() && creditHist.month !== creditMonth) loadCreditMonth(creditMonth); else renderCredit(); }
@@ -6978,6 +6978,7 @@ window.FATMAN_TILL = {
   me: function () { return acct && !acct.super ? acct.name : ''; },   /* the person's name; nobody in particular for the super admin */
   /* from a reminder at sign-in to the Vendors page; false when POS Admin did not open */
   toVendors: function () { if (role !== 'owner' || modulesShown()) openSide('pos'); if (role !== 'owner') return false; showOTab('vendors'); return true; },
+  sync: runSync,
   ownerToken: function () { return (acct && acct.tokens.owner) || ''; },
   atCounter: function () { return !!role && role !== 'owner' && !modulesShown(); },
   onWeigh: function () { if (window.FATMAN_STOCK) window.FATMAN_STOCK.paintScale(); },

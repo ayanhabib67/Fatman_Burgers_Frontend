@@ -1,5 +1,6 @@
-/* FATMAN POS — vendors and what they were paid (1 Jan 2027).
-   POS Admin, Vendors: a vendor is added once, then every payment is entered under it: how much, on which day, for which
+/* FATMAN POS — expenses and vendors (1 Jan 2027).
+   POS Admin, Expenses: first all the money going out in one list, from the counter, from the admin and to vendors. Then
+   the vendors: a vendor is added once, then every payment is entered under it: how much, on which day, for which
    days, what came in, how it was paid and by whom. The history stays on the server, whole, newest first. Nothing here is
    an expense and nothing touches the drawer. A vendor may bring goods on credit: the stock that comes in then adds to
    what is owed by itself, and whoever signs in is told once it nears the limit. The page and each of its buttons have their own permission (pos.vendors). */
@@ -12,6 +13,7 @@ var METHODS = [['Cheque', 'By Cheque'], ['Cash', 'By Cash'], ['Transfer', 'By Ac
 var ERR = {
   auth: 'Your sign-in has ended. Sign in again.', owner_only: 'Vendors are in POS Admin only.', not_allowed: 'This is not switched on for you. Ask the super admin.',
   no_name: 'Type the vendor\'s name.', exists: 'There is already a vendor with this name.', no_vendor: 'That vendor is not there any more.',
+  bad_dates: 'Pick both dates, the first one first.', too_long: 'Pick 100 days or fewer at a time.',
   built_in: 'This vendor is always there and cannot be removed.', has_payments: 'This vendor has payments, so it stays.', no_payment: 'That payment is not there any more.',
   bad_amount: 'Type the amount that was paid.', bad_day: 'Pick the day it was paid, today or earlier.', bad_period: 'Pick both dates of the period, the first one first.',
   bad_limit: 'Type the credit limit.', bad_warn: 'The reminder has to start above 0 and not above the limit.', bad_opening: 'Type what was already owed, or 0.',
@@ -21,9 +23,10 @@ var ERR = {
 };
 /* the field each mistake belongs to */
 var AT = { no_vendor: 'vnVendor', bad_amount: 'vnAmt', bad_day: 'vnDay', bad_period: 'vnFrom', no_material: 'vnMat', bad_qty: 'vnQty', no_payer: 'vnBy' };
+var PAGE = 40;
 var s = fresh('');
 
-function fresh(tok) { return { tok: tok, view: 'list', list: null, today: '', payers: [], err: '', hist: {}, id: '', form: null, back: 'list', find: '', busy: false }; }
+function fresh(tok) { return { tok: tok, view: 'all', list: null, out: null, outErr: '', from: '', to: '', per: 'month', group: '', shown: PAGE, adding: false, today: '', payers: [], err: '', hist: {}, id: '', form: null, back: 'list', find: '', busy: false }; }
 function newId() { return 'v' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10) + 'x'; }
 function may(what) { return T.can('pos.vendors.' + what); }
 function told(err, j) { return err ? 'Could not reach the server. Check the internet and try again.' : ERR[j.error] || 'The server could not do that. Try again.'; }
@@ -63,7 +66,7 @@ function loadHist(id) {
 }
 
 /* ====== BUYING ON CREDIT ====== */
-function badge(n) { var el = $('oTabVendors'); el.textContent = n; el.classList.toggle('hidden', !n); }
+function badge(n) { s.due = n; var el = $('oTabVendors'); el.textContent = n; el.classList.toggle('hidden', !n); }
 function bar(c, limit) { return '<span class="vn-bar ' + c.level + '" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, c.owed / limit * 100)).toFixed(1) + '%"></i></span>'; }
 function room(c, limit) { return c.owed > limit ? n0(c.owed - limit) + ' over the limit' : c.owed === limit ? 'the limit is reached' : n0(limit - c.owed) + ' left'; }
 function unpriced(c) { return c.noPrice === 1 ? '1 delivery has no price yet, so it is not counted' : c.noPrice + ' deliveries have no price yet, so they are not counted'; }
@@ -166,6 +169,81 @@ function dueOpen(id) {
   if (s.list) openPay(id, null); else s.payNext = id;   /* the form needs the list of vendors first */
 }
 
+/* ====== ALL THE MONEY GOING OUT ====== */
+var PERIODS = [['today', 'Today'], ['week', 'Last 7 days'], ['month', 'This month'], ['last', 'Last month'], ['dates', 'Pick dates']];
+var GROUPS = [
+  ['', 'Money out', 'Counter, admin and vendors together'],
+  ['counter', 'From the counter', 'Entered on the till'],
+  ['admin', 'By admin', 'Entered in POS Admin'],
+  ['vendor', 'Paid to vendors', 'Vendor payments'],
+  ['account', 'Came on account', 'Goods to pay for later, not in Money out']
+];
+function setPeriod(k) {
+  var t = T.stock.today(), m = t.slice(0, 8) + '01', last = T.stock.plusDays(m, -1);
+  s.per = k;
+  if (k === 'today') s.from = s.to = t;
+  else if (k === 'week') { s.from = T.stock.plusDays(t, -6); s.to = t; }
+  else if (k === 'month') { s.from = m; s.to = t; }
+  else if (k === 'last') { s.from = last.slice(0, 8) + '01'; s.to = last; }
+}
+function loadOut() {
+  if (!s.from) setPeriod(s.per);
+  var from = s.from, to = s.to;
+  call('pos_spending', { from: from, to: to }, function (bad, j) {
+    if (from !== s.from || to !== s.to) return;   /* other dates were picked meanwhile */
+    s.outErr = bad; s.out = bad ? null : j;
+    if (s.view === 'all') draw();
+  });
+}
+function moneyRow(r) {
+  var tag = { counter: 'Counter', admin: 'Admin', vendor: 'Vendor', account: 'On account' }[r.group];
+  return '<div class="row' + (r.noPrice ? ' unpaid' : '') + '"><div class="row-main"><h3>' + esc(r.name) + ' <span class="vn-chip of-' + r.group + '">' + tag + '</span></h3><p>' +
+    esc([r.detail, (r.by ? (r.group === 'vendor' ? 'paid by ' : 'by ') + r.by : ''), r.group === 'account' ? 'entered ' + (r.side === 'admin' ? 'by admin' : 'at the counter') : '', r.how].filter(Boolean).join(' · ')) + '</p></div>' +
+    '<div class="row-side">' + (r.noPrice ? '<span class="badge Unpaid">no price yet</span>' : '<span class="row-amt' + (r.group === 'account' ? ' vn-soft' : '') + '">' + n0(r.amount) + '</span>') +
+    (r.vendor && vendor(r.vendor) ? '<button type="button" class="btn sm secondary" data-vn="open" data-id="' + esc(r.vendor) + '">Open</button>' : '') + '</div></div>';
+}
+function drawAll() {
+  var h = '<div class="chips vn-per" role="group" aria-label="Dates">' + PERIODS.map(function (p) { return '<button type="button" data-vn="period" data-v="' + p[0] + '" aria-pressed="' + (p[0] === s.per) + '"' + (p[0] === s.per ? ' class="on"' : '') + '>' + p[1] + '</button>'; }).join('') + '</div>' +
+    (s.per === 'dates' ? '<div class="vn-dates">' + field('vnOutFrom', 'From', input('vnOutFrom', 'date', s.from)) + field('vnOutTo', 'To', input('vnOutTo', 'date', s.to)) + '</div>' : '');
+  if (s.outErr) return h + '<p class="vn-note bad" role="alert">' + esc(s.outErr) + ' <button type="button" class="btn small link" data-vn="again">Try again</button></p>';
+  if (!s.out) return h + '<p class="hint">Loading the expenses…</p>';
+  var t = s.out.totals, rows = s.out.rows.filter(function (r) { return !s.group || r.group === s.group; }), day = '', name = GROUPS.filter(function (g) { return g[0] === s.group; })[0][1];
+  h += '<div class="vn-sums" role="group" aria-label="Show">' + GROUPS.map(function (g) {
+    var x = t[g[0] || 'out'], on = g[0] === s.group;
+    return '<button type="button" class="vn-sum' + (g[0] ? '' : ' main') + (on ? ' on' : '') + '" data-vn="group" data-v="' + g[0] + '" aria-pressed="' + on + '"><span>' + g[1] + '</span><b class="num">' + n0(x.amount) + '</b><small>' + g[2] + '</small></button>';
+  }).join('') + '</div>' +
+  '<p class="hint vn-foot">Goods that come on a vendor\'s account are not money out on the day they come. They count when the vendor is paid, so nothing is counted twice.' +
+  (s.out.advances ? '' : ' Advances to staff are not shown to you and are not in these totals.') + '</p>' +
+  '<h2 class="h">' + (s.group ? name : 'Everything') + ', ' + esc(s.out.from === s.out.to ? date(s.out.from) : period(s.out.from, s.out.to)) + '</h2>';
+  h += rows.slice(0, s.shown).map(function (r) {
+    var d = r.day === day ? '' : (day ? '</div>' : '') + '<h3 class="vn-day">' + esc(new Date(r.day + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })) + '</h3><div class="rows">';
+    day = r.day;
+    return d + moneyRow(r);
+  }).join('') + (day ? '</div>' : T.stock.none('Nothing on these dates'));
+  if (rows.length > s.shown) h += '<button type="button" class="btn secondary vn-more" data-vn="more">Show more, ' + (rows.length - s.shown) + ' left</button>';
+  return h + (s.out.cut ? '<p class="hint">Only the newest 3,000 entries are listed. The totals count all of them.</p>' : '');
+}
+/* the name of the page and its two halves; a vendor's own page and the payment form stand alone */
+function drawTop() {
+  var on = s.view === 'all' || s.view === 'list', adds = s.view === 'all' && T.can('pos.today.expense');
+  $('vnTop').innerHTML = !on ? '' : '<div class="h-row"><h2 class="h vn-title">Expenses</h2><div class="vn-btns">' +
+    (adds ? '<button type="button" class="btn sm ' + (s.adding ? 'secondary' : 'primary') + '" data-vn="expense" aria-expanded="' + s.adding + '">' + (s.adding ? 'Close the form' : 'Add an expense') + '</button>' : '') + '</div></div>' +
+    '<div class="seg vn-seg" role="group" aria-label="Expenses or vendors"><button type="button" data-vn="all"' + (s.view === 'all' ? ' class="on"' : '') + '>All expenses</button>' +
+    '<button type="button" data-vn="list"' + (s.view === 'list' ? ' class="on"' : '') + '>Vendors' + (s.due ? ' <b class="tab-badge">' + s.due + '</b>' : '') + '</button></div>';
+  $('vnExp').classList.toggle('hidden', !(on && adds && s.adding));
+}
+/* one expense form for the owner's side: it sits on Today, and comes here while this page is open */
+var formHome = null;
+function place(t) {
+  var box = $('oExpBox');
+  if (!box) return;
+  if (!formHome) formHome = box.parentNode;
+  var to = t === 'vendors' ? $('vnExp') : formHome;
+  if (box.parentNode !== to) to.appendChild(box);
+}
+/* an expense goes up with the till's own sync; the list is the server's, so it is read again after that */
+function afterExpense() { var mine = s; T.sync(function (ok) { if (mine === s) { if (ok) loadOut(); else setTimeout(loadOut, 2000); } }); }   /* not ok: a round was already under way */
+
 /* ====== THE VENDORS ====== */
 function vendorRow(v) {
   return '<button type="button" class="row vn-row" data-vn="open" data-id="' + esc(v.id) + '"><span class="row-main"><b class="vn-name">' + esc(v.name) + '</b>' +
@@ -188,7 +266,7 @@ function drawList() {
       '<p class="empty-state-s">Add a vendor once. Every payment after that goes under it.</p></div>';
   }
   return h + (s.list.length > 6 ? '<input type="search" id="vnFind" aria-label="Find a vendor" class="vn-find" placeholder="Find a vendor" value="' + esc(s.find) + '">' : '') +
-    '<div class="rows" id="vnRows">' + rowsHtml() + '</div><p class="hint vn-foot">Payments here are not added to Expenses and do not come off the drawer.</p>';
+    '<div class="rows" id="vnRows">' + rowsHtml() + '</div><p class="hint vn-foot">A payment to a vendor does not come off the cash drawer.</p>';
 }
 
 /* ====== ONE VENDOR AND ITS HISTORY ====== */
@@ -291,7 +369,7 @@ function savePay() {
     s.busy = false;
     if (bad) { if (s.form === f && $('vnForm')) { paint(); wrong(code, bad); } return; }
     T.toast(f.edit ? 'Payment corrected' : n0(p.amount) + ' to ' + (vendor(p.vendor) || {}).name + ' saved');
-    s.form = null; openVendor(p.vendor); load();
+    s.form = null; openVendor(p.vendor); load(); loadOut();
   });
 }
 
@@ -362,14 +440,15 @@ function del(id) {
 /* ====== THE PAGE ====== */
 function openVendor(id) { s.id = id; s.view = 'vendor'; draw(); loadHist(id); window.scrollTo(0, 0); }
 function draw() {
-  $('oVendors').innerHTML = s.view === 'pay' ? drawPay() : s.view === 'vendor' ? drawVendor() : drawList();
+  $('vnBody').innerHTML = s.view === 'pay' ? drawPay() : s.view === 'vendor' ? drawVendor() : s.view === 'all' ? drawAll() : drawList();
+  drawTop();
   if (s.view === 'pay') paint();
 }
 function tab() {
   /* somebody else signed in on this device: start clean */
   if (s.tok !== T.token()) s = fresh(T.token());
   if (s.view !== 'pay' || !$('vnForm')) draw();
-  load();
+  load(); loadOut();
   if (s.view === 'vendor') loadHist(s.id);
 }
 function act(name, el) {
@@ -378,7 +457,11 @@ function act(name, el) {
     case 'add': askVendor(null); break;
     case 'open': openVendor(id); break;
     case 'due-open': dueOpen(id); break;
-    case 'list': s.view = 'list'; draw(); break;
+    case 'list': case 'all': s.view = name; draw(); break;
+    case 'expense': s.adding = !s.adding; drawTop(); break;
+    case 'period': setPeriod(el.getAttribute('data-v')); s.shown = PAGE; if (s.per !== 'dates') s.out = null; draw(); loadOut(); break;
+    case 'group': s.group = el.getAttribute('data-v'); s.shown = PAGE; draw(); break;
+    case 'more': s.shown += PAGE * 2; draw(); break;
     case 'again': tab(); break;
     case 'pay': openPay(id, null); break;
     case 'edit': if (payment(id)) openPay(s.id, payment(id)); break;
@@ -400,6 +483,13 @@ document.addEventListener('click', function (ev) {
   if (b) act(b.getAttribute('data-vn'), b);
 });
 document.addEventListener('submit', function (ev) { if (ev.target.id === 'vnForm') { ev.preventDefault(); savePay(); } });
+/* after the till's own handler has saved it */
+document.addEventListener('submit', function (ev) { if (ev.target.id === 'oExpForm' && T.stock.otab() === 'vendors') setTimeout(afterExpense, 0); });
+document.addEventListener('change', function (ev) {
+  if (ev.target.id !== 'vnOutFrom' && ev.target.id !== 'vnOutTo') return;
+  s.from = $('vnOutFrom').value; s.to = $('vnOutTo').value; s.shown = PAGE;
+  if (s.from && s.to) loadOut();
+});
 document.addEventListener('input', function (ev) {
   if (ev.target.id === 'vnCr') { $('vnCrBox').classList.toggle('hidden', !ev.target.checked); return; }
   /* the rate and the cost in all are one thing said two ways */
@@ -410,5 +500,5 @@ document.addEventListener('input', function (ev) {
   $('vnBad').textContent = '';
   if (ev.target.id === 'vnVendor') pickedVendor(ev.target.value); else paint();
 });
-window.FATMAN_VENDORS = { tab: tab, due: due };
+window.FATMAN_VENDORS = { place: place, tab: tab, due: due };
 })();
